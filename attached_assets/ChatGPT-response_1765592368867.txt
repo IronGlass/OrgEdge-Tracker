@@ -1,0 +1,232 @@
+If you want this to work at “2400 orgs” scale with decent accuracy and not get your IP/API keys blocked, think of it as a data pipeline (sources → extraction → normalization → QA), not “loop + Google search”.
+
+Here’s the approach I’d recommend.
+
+1) Don’t scrape Google/Bing results pages
+
+You can, but it’s fragile and often violates terms, and at 2400 names you’ll hit rate limits / CAPTCHAs fast. Instead, use one of these patterns:
+
+Best balance: “Search API + targeted pages + LLM extraction”
+
+Search API: SerpAPI, Zenserp, Bing Web Search API, or similar (stable JSON results).
+
+Use the search results to pick authoritative sources per org:
+
+Official site (About / Company / Contact)
+
+Wikipedia/Wikidata (when it exists)
+
+LinkedIn company page (employees range)
+
+Crunchbase (founding year, HQ, employee estimates) if you have access
+
+Government registry / charity registry for nonprofits (varies by country)
+
+LLM extraction only after you’ve fetched the page text.
+
+Highest quality if you can accept “not 100% coverage”: Wikidata first
+
+A huge chunk of the fields you want exist in Wikidata:
+
+country of origin, HQ location, inception/founding year, org type, industry, staff counts (sometimes)
+This is fast, structured, and low-drama. For anything missing, fall back to the web.
+
+So: Wikidata → if missing → web search + scrape.
+
+2) Build it as a staged pipeline (this saves you later)
+
+For each organization:
+
+Stage A — Entity resolution (very important)
+
+2400 org names will include duplicates and ambiguous names (“Mercy”, “Trinity”, “Springfield University”, etc.).
+
+Do:
+
+Normalize name (case, punctuation, suffixes like Inc/LLC)
+
+Search + pick top candidate
+
+Confirm candidate using signals: official domain, location hints, known synonyms
+
+Store a stable identifier: official website URL and/or Wikidata QID
+
+If you skip this, you’ll silently attribute the wrong HQ/founding year to the wrong org.
+
+Stage B — Source collection
+
+Collect 2–5 sources per org with a preference order:
+
+Wikidata/Wikipedia
+
+Official website (about/contact pages)
+
+LinkedIn (employee count range)
+
+Crunchbase / business directories (if allowed)
+
+For nonprofits: charity registries (IRS EO Select Check, Charity Navigator, UK Charity Commission, etc.)
+
+Stage C — Field extraction with confidence + citations
+
+Extract each target field as:
+
+value
+
+confidence score
+
+source URL
+
+“evidence snippet” (the text used)
+
+This is key because you’ll want to audit and correct quickly.
+
+Stage D — Classification (type + subtype)
+
+Do this from rules + LLM, not LLM alone.
+
+Rules first (cheap and consistent):
+
+.edu or contains “University/College/Institute of Technology” → university candidate
+
+“Ministry/Department/City of/County of” → government candidate
+
+“Foundation/Charity/Nonprofit/Association” or registered charity IDs → nonprofit candidate
+
+“Inc/LLC/Ltd/GmbH/AG/PLC” → industry candidate
+
+Then LLM refines subtypes using the gathered evidence.
+
+Subtype examples
+
+University: R1 / R2 / liberal arts / community college
+
+(If US-only for R1/R2, use Carnegie Classification dataset as a lookup rather than guessing.)
+
+Nonprofit: medical / research / education / religious / humanitarian
+
+Industry: consulting / software / manufacturing / finance / healthcare, etc.
+
+Government: federal/state/local; agency/authority/commission
+
+Stage E — QA / exception handling
+
+You’ll have misses. Plan for:
+
+“not found”
+
+conflicting sources (LinkedIn says 10k+, Wikipedia says 2k)
+
+multi-HQ / “global headquarters” vs “registered office”
+
+number of locations is notoriously inconsistent
+
+3) Be realistic about “number of locations”
+
+This is the hardest field to automate reliably because:
+
+Many orgs don’t publish it
+
+Store locators are dynamic, paginated, or behind scripts
+
+“locations” could mean offices, stores, campuses, branches, plants, service centers…
+
+Recommendation:
+
+Define it precisely up front (e.g., “physical offices/branches/campuses excluding distributors”).
+
+Use a tiered method:
+
+If Wikidata has “number of locations” → take it
+
+If official “Locations” page lists a count → take it
+
+If there’s a store locator, you may need a dedicated scraper per site (expensive)
+
+Otherwise: leave blank / “unknown” rather than hallucinating
+
+Many teams replace this with “countries of operation” or “global presence” because it’s more extractable.
+
+4) Suggested tech stack (works well on Replit)
+
+Language: Python is ideal for this (requests, bs4, trafilatura, SPARQL clients, pandas), though Node can work too.
+
+Core components
+
+Wikidata SPARQL queries (fast + structured)
+
+Search API (SerpAPI/Bing/etc.)
+
+Page fetch + clean text: trafilatura (very good) or readability-lxml
+
+LLM extraction with a strict JSON schema
+
+SQLite/Postgres to store intermediate results
+
+Rate limiting + retries + caching to disk (critical)
+
+Schema suggestion
+
+org_input(id, raw_name, hints...)
+
+org_entity(id, canonical_name, website, wikidata_qid, resolved_confidence)
+
+org_sources(org_id, url, source_type, fetched_at, status, raw_text_hash)
+
+org_facts(org_id, field, value, confidence, url, evidence)
+
+org_classification(org_id, type, subtype, confidence, rationale)
+
+5) Extraction prompt strategy (to reduce garbage)
+
+When you use an LLM, make it do bounded extraction:
+
+“Only fill fields if explicitly stated in the text”
+
+“Return null if not found”
+
+“Provide evidence quote (<= 25 words) + URL”
+
+And validate output with JSON schema on every call.
+
+6) Cost + throughput strategy
+
+At 2400 orgs:
+
+Do Wikidata first (cheap/free)
+
+Only send a subset to LLM:
+
+those missing key fields
+
+those with ambiguity conflicts
+
+Cache everything so re-runs don’t re-fetch/re-pay
+
+7) What I’d do first (practical plan)
+
+Put 50 orgs in a “pilot batch”.
+
+Implement Wikidata resolution + extraction.
+
+Implement search API + official site fetch.
+
+Implement LLM extraction with strict schema + evidence.
+
+Score accuracy vs manual truthing.
+
+Then scale to 2400 with rate limits and caching.
+
+8) Common pitfalls to avoid
+
+Assuming “country of origin” equals “HQ country” (not always true)
+
+Confusing subsidiaries/brands with parent companies
+
+Taking employee counts from random directories
+
+Treating LinkedIn employee range as exact
+
+Over-trusting a single source
+
+If you want, I can sketch a concrete folder structure + pseudocode for the pipeline (Python or Node), including a SPARQL query template for Wikidata and a JSON schema for the extracted fields.
