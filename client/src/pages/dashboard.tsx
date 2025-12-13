@@ -1,8 +1,10 @@
+import * as React from "react";
 import { mockOrganizations } from "@/data/mock-orgs";
 import { OrgTable } from "@/components/org-table";
 import { PipelineStatus } from "@/components/pipeline-status";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useToast } from "@/hooks/use-toast";
 import { 
   Download, 
   Play, 
@@ -38,6 +40,22 @@ import {
 import { Switch } from "@/components/ui/switch";
 
 export default function Dashboard() {
+  const { toast } = useToast();
+  const [open, setOpen] = React.useState(false);
+  const [engine, setEngine] = React.useState("python");
+  const [searchProvider, setSearchProvider] = React.useState("serp");
+
+  const handleSave = () => {
+    // Simulate API call to save configuration
+    setTimeout(() => {
+        setOpen(false);
+        toast({
+            title: "Configuration Saved",
+            description: `Pipeline configured with ${engine === 'python' ? 'Python' : 'Node.js'} engine and ${searchProvider === 'serp' ? 'SerpAPI' : 'Bing Search'}.`,
+        });
+    }, 500);
+  };
+
   return (
     <div className="min-h-screen bg-background">
       {/* Top Navigation */}
@@ -70,7 +88,7 @@ export default function Dashboard() {
                 <p className="text-muted-foreground mt-2">Imported list of 2,400 organizations from "Organization_List.txt"</p>
             </div>
             <div className="flex items-center gap-3">
-                <Dialog>
+                <Dialog open={open} onOpenChange={setOpen}>
                   <DialogTrigger asChild>
                     <Button variant="outline" className="gap-2">
                         <Settings2 className="w-4 h-4" />
@@ -91,7 +109,7 @@ export default function Dashboard() {
                         <Label htmlFor="engine" className="text-right">
                           Engine
                         </Label>
-                        <Select defaultValue="python">
+                        <Select value={engine} onValueChange={setEngine}>
                           <SelectTrigger className="col-span-3">
                             <SelectValue placeholder="Select engine" />
                           </SelectTrigger>
@@ -143,26 +161,36 @@ export default function Dashboard() {
                         </div>
                         <div className="grid grid-cols-4 items-center gap-4">
                             <Label htmlFor="search-provider" className="text-right text-xs">Provider</Label>
-                            <Select defaultValue="bing">
+                            <Select value={searchProvider} onValueChange={setSearchProvider}>
                                 <SelectTrigger className="col-span-3 h-8">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="bing">Bing Web Search API (Recommended)</SelectItem>
+                                    <SelectItem value="serp">SerpAPI (Recommended)</SelectItem>
+                                    <SelectItem value="bing">Bing Web Search API</SelectItem>
                                     <SelectItem value="google">Google Custom Search API</SelectItem>
-                                    <SelectItem value="serp">SerpAPI</SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
                         <div className="grid grid-cols-4 items-center gap-4">
                             <Label htmlFor="search-key" className="text-right text-xs">API Key</Label>
-                            <Input id="search-key" type="password" placeholder="Enter Bing/SerpAPI Key" className="col-span-3 h-8" />
+                            {searchProvider === 'serp' ? (
+                                <div className="col-span-3 relative">
+                                    <div className="absolute inset-y-0 left-2 flex items-center pointer-events-none">
+                                        <div className="w-1.5 h-1.5 rounded-full bg-green-500" />
+                                    </div>
+                                    <Input id="search-key" type="password" value="serp_api_key_hidden" className="h-8 pl-6 font-mono text-xs bg-muted/50" disabled />
+                                    <span className="absolute right-2 top-2 text-[10px] text-muted-foreground">Linked from Secrets</span>
+                                </div>
+                            ) : (
+                                <Input id="search-key" type="password" placeholder="Enter API Key" className="col-span-3 h-8" />
+                            )}
                         </div>
                       </div>
 
                     </div>
                     <DialogFooter>
-                      <Button type="submit" className="gap-2"><Save className="w-4 h-4" /> Save Configuration</Button>
+                      <Button onClick={handleSave} className="gap-2"><Save className="w-4 h-4" /> Save Configuration</Button>
                     </DialogFooter>
                   </DialogContent>
                 </Dialog>
