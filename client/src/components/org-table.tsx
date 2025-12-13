@@ -45,9 +45,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Organization } from "@/data/mock-orgs";
+import type { Organization } from "@shared/schema";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { Trash2 } from "lucide-react";
 
 const columns: ColumnDef<Organization>[] = [
   {
@@ -181,43 +182,53 @@ const columns: ColumnDef<Organization>[] = [
     header: "Founded",
     cell: ({ row }) => row.getValue("foundingYear") || <span className="text-muted-foreground italic text-xs">-</span>,
   },
-  {
-    id: "actions",
-    enableHiding: false,
-    cell: ({ row }) => {
-      const org = row.original;
-
-      return (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="h-8 w-8 p-0">
-              <span className="sr-only">Open menu</span>
-              <MoreHorizontal className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuLabel>Actions</DropdownMenuLabel>
-            <DropdownMenuItem
-              onClick={() => navigator.clipboard.writeText(org.id)}
-            >
-              Copy Org ID
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem>Verify Data</DropdownMenuItem>
-            <DropdownMenuItem>Edit Manually</DropdownMenuItem>
-            <DropdownMenuItem className="text-red-600">Flag as Duplicate</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      );
-    },
-  },
 ];
+
+const createActionsColumn = (onDelete?: (id: string) => void): ColumnDef<Organization> => ({
+  id: "actions",
+  enableHiding: false,
+  cell: ({ row }) => {
+    const org = row.original;
+
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" className="h-8 w-8 p-0" data-testid={`button-actions-${org.id}`}>
+            <span className="sr-only">Open menu</span>
+            <MoreHorizontal className="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuLabel>Actions</DropdownMenuLabel>
+          <DropdownMenuItem
+            onClick={() => navigator.clipboard.writeText(org.id)}
+          >
+            Copy Org ID
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem>Verify Data</DropdownMenuItem>
+          <DropdownMenuItem>Edit Manually</DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem 
+            className="text-red-600"
+            onClick={() => onDelete?.(org.id)}
+            data-testid={`button-delete-${org.id}`}
+          >
+            <Trash2 className="w-4 h-4 mr-2" />
+            Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  },
+});
 
 interface OrgTableProps {
   data: Organization[];
+  onDelete?: (id: string) => void;
 }
 
-export function OrgTable({ data }: OrgTableProps) {
+export function OrgTable({ data, onDelete }: OrgTableProps) {
   const [sorting, setSorting] = React.useState<SortingState>([]);
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
     []
@@ -226,9 +237,11 @@ export function OrgTable({ data }: OrgTableProps) {
     React.useState<VisibilityState>({});
   const [rowSelection, setRowSelection] = React.useState({});
 
+  const allColumns = React.useMemo(() => [...columns, createActionsColumn(onDelete)], [onDelete]);
+
   const table = useReactTable({
     data,
-    columns,
+    columns: allColumns,
     onSortingChange: setSorting,
     onColumnFiltersChange: setColumnFilters,
     getCoreRowModel: getCoreRowModel(),

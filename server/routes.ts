@@ -104,6 +104,19 @@ export async function registerRoutes(
     }
   });
 
+  app.delete("/api/organizations/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteOrganization(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ message: "Organization not found" });
+      }
+      res.json({ message: "Organization deleted" });
+    } catch (error) {
+      console.error("Error deleting organization:", error);
+      res.status(500).json({ message: "Failed to delete organization" });
+    }
+  });
+
   app.post("/api/pipeline/start", async (_req, res) => {
     try {
       res.json({ 

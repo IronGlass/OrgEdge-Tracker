@@ -36,7 +36,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { fetchOrganizations, fetchOrganizationStats, bulkImportOrganizations } from "@/lib/api";
+import { fetchOrganizations, fetchOrganizationStats, bulkImportOrganizations, deleteOrganization } from "@/lib/api";
 
 export default function Dashboard() {
   const { toast } = useToast();
@@ -86,6 +86,22 @@ export default function Dashboard() {
 
   const handleImport = () => {
     importMutation.mutate();
+  };
+
+  const deleteMutation = useMutation({
+    mutationFn: deleteOrganization,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["organizations"] });
+      queryClient.invalidateQueries({ queryKey: ["stats"] });
+      toast({
+        title: "Deleted",
+        description: "Organization removed successfully",
+      });
+    },
+  });
+
+  const handleDelete = (id: string) => {
+    deleteMutation.mutate(id);
   };
 
   return (
@@ -315,7 +331,7 @@ export default function Dashboard() {
                      <RefreshCw className="w-8 h-8 animate-spin text-muted-foreground" />
                    </div>
                  ) : (
-                   <OrgTable data={organizations} />
+                   <OrgTable data={organizations} onDelete={handleDelete} />
                  )}
             </TabsContent>
             

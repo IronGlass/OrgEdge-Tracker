@@ -27,6 +27,7 @@ export interface IStorage {
     reviewNeeded: number;
     avgConfidence: number;
   }>;
+  deleteOrganization(id: string): Promise<boolean>;
 }
 
 export class DbStorage implements IStorage {
@@ -89,6 +90,11 @@ export class DbStorage implements IStorage {
       : 0;
 
     return { total, enriched, reviewNeeded, avgConfidence };
+  }
+
+  async deleteOrganization(id: string): Promise<boolean> {
+    const result = await db.delete(organizations).where(eq(organizations.id, id)).returning();
+    return result.length > 0;
   }
 }
 

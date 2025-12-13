@@ -66,3 +66,13 @@ export async function startPipeline(): Promise<{ message: string; status: string
   }
   return response.json();
 }
+
+export async function deleteOrganization(id: string): Promise<{ message: string }> {
+  const response = await fetch(`/api/organizations/${id}`, {
+    method: "DELETE",
+  });
+  if (!response.ok) {
+    throw new Error("Failed to delete organization");
+  }
+  return response.json();
+}
