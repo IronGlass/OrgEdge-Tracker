@@ -1,5 +1,4 @@
 import * as React from "react";
-import { mockOrganizations } from "@/data/mock-orgs";
 import { OrgTable } from "@/components/org-table";
 import { PipelineStatus } from "@/components/pipeline-status";
 import { Button } from "@/components/ui/button";
@@ -7,8 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { 
   Download, 
-  Play, 
-  Plus, 
+  Upload,
   Settings2, 
   RefreshCw,
   LayoutDashboard,
@@ -37,16 +35,46 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { fetchOrganizations, fetchOrganizationStats, bulkImportOrganizations } from "@/lib/api";
 
 export default function Dashboard() {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [open, setOpen] = React.useState(false);
   const [engine, setEngine] = React.useState("python");
   const [searchProvider, setSearchProvider] = React.useState("serp");
 
+  const { data: organizations = [], isLoading: isLoadingOrgs } = useQuery({
+    queryKey: ["organizations"],
+    queryFn: fetchOrganizations,
+  });
+
+  const { data: stats } = useQuery({
+    queryKey: ["stats"],
+    queryFn: fetchOrganizationStats,
+  });
+
+  const importMutation = useMutation({
+    mutationFn: bulkImportOrganizations,
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["organizations"] });
+      queryClient.invalidateQueries({ queryKey: ["stats"] });
+      toast({
+        title: "Import Successful",
+        description: data.message,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Import Failed",
+        description: "Failed to import organizations",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleSave = () => {
-    // Simulate API call to save configuration
     setTimeout(() => {
         setOpen(false);
         toast({
@@ -54,6 +82,10 @@ export default function Dashboard() {
             description: `Pipeline configured with ${engine === 'python' ? 'Python' : 'Node.js'} engine and ${searchProvider === 'serp' ? 'SerpAPI' : 'Bing Search'}.`,
         });
     }, 500);
+  };
+
+  const handleImport = () => {
+    importMutation.mutate();
   };
 
   return (
@@ -88,9 +120,19 @@ export default function Dashboard() {
                 <p className="text-muted-foreground mt-2">Imported list of 2,400 organizations from "Organization_List.txt"</p>
             </div>
             <div className="flex items-center gap-3">
+                <Button 
+                  variant="outline" 
+                  className="gap-2"
+                  onClick={handleImport}
+                  disabled={importMutation.isPending || (stats && stats.total > 0)}
+                  data-testid="button-import"
+                >
+                    <Upload className="w-4 h-4" />
+                    {importMutation.isPending ? "Importing..." : "Import 2,400 Orgs"}
+                </Button>
                 <Dialog open={open} onOpenChange={setOpen}>
                   <DialogTrigger asChild>
-                    <Button variant="outline" className="gap-2">
+                    <Button variant="outline" className="gap-2" data-testid="button-configure">
                         <Settings2 className="w-4 h-4" />
                         Configure Pipeline
                     </Button>
@@ -210,8 +252,10 @@ export default function Dashboard() {
                     <FileSpreadsheet className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
-                    <div className="text-2xl font-bold">2,400</div>
-                    <p className="text-xs text-muted-foreground">100% imported</p>
+                    <div className="text-2xl font-bold" data-testid="stat-total">{stats?.total ?? 0}</div>
+                    <p className="text-xs text-muted-foreground">
+                        {stats?.total ? '100% imported' : 'Click Import to begin'}
+                    </p>
                 </CardContent>
             </Card>
             <Card>
@@ -220,8 +264,10 @@ export default function Dashboard() {
                     <RefreshCw className="h-4 w-4 text-blue-500" />
                 </CardHeader>
                 <CardContent>
-                    <div className="text-2xl font-bold">1,842</div>
-                    <p className="text-xs text-muted-foreground">76% completed</p>
+                    <div className="text-2xl font-bold" data-testid="stat-enriched">{stats?.enriched ?? 0}</div>
+                    <p className="text-xs text-muted-foreground">
+                        {stats?.total ? `${Math.round(((stats.enriched ?? 0) / stats.total) * 100)}% completed` : 'Not started'}
+                    </p>
                 </CardContent>
             </Card>
             <Card>
@@ -230,7 +276,7 @@ export default function Dashboard() {
                     <AlertTriangle className="h-4 w-4 text-amber-500" />
                 </CardHeader>
                 <CardContent>
-                    <div className="text-2xl font-bold">145</div>
+                    <div className="text-2xl font-bold" data-testid="stat-review">{stats?.reviewNeeded ?? 0}</div>
                     <p className="text-xs text-muted-foreground">Low confidence matches</p>
                 </CardContent>
             </Card>
@@ -240,8 +286,10 @@ export default function Dashboard() {
                     <div className="h-4 w-4 rounded-full bg-green-500/20 text-green-600 flex items-center justify-center text-[10px] font-bold">A</div>
                 </CardHeader>
                 <CardContent>
-                    <div className="text-2xl font-bold">92%</div>
-                    <p className="text-xs text-muted-foreground">+2% from last run</p>
+                    <div className="text-2xl font-bold" data-testid="stat-confidence">
+                        {stats?.avgConfidence ? `${Math.round(stats.avgConfidence * 100)}%` : '0%'}
+                    </div>
+                    <p className="text-xs text-muted-foreground">Overall quality score</p>
                 </CardContent>
             </Card>
         </div>
@@ -262,7 +310,13 @@ export default function Dashboard() {
             </div>
             
             <TabsContent value="data" className="space-y-4">
-                 <OrgTable data={mockOrganizations} />
+                 {isLoadingOrgs ? (
+                   <div className="flex items-center justify-center h-64">
+                     <RefreshCw className="w-8 h-8 animate-spin text-muted-foreground" />
+                   </div>
+                 ) : (
+                   <OrgTable data={organizations} />
+                 )}
             </TabsContent>
             
             <TabsContent value="pipeline">

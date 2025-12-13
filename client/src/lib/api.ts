@@ -1,0 +1,68 @@
+import type { Organization, InsertOrganization } from "@shared/schema";
+
+export async function fetchOrganizations(): Promise<Organization[]> {
+  const response = await fetch("/api/organizations");
+  if (!response.ok) {
+    throw new Error("Failed to fetch organizations");
+  }
+  return response.json();
+}
+
+export async function fetchOrganizationStats(): Promise<{
+  total: number;
+  enriched: number;
+  reviewNeeded: number;
+  avgConfidence: number;
+}> {
+  const response = await fetch("/api/organizations/stats");
+  if (!response.ok) {
+    throw new Error("Failed to fetch stats");
+  }
+  return response.json();
+}
+
+export async function createOrganization(org: InsertOrganization): Promise<Organization> {
+  const response = await fetch("/api/organizations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(org),
+  });
+  if (!response.ok) {
+    throw new Error("Failed to create organization");
+  }
+  return response.json();
+}
+
+export async function updateOrganization(id: string, updates: Partial<InsertOrganization>): Promise<Organization> {
+  const response = await fetch(`/api/organizations/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(updates),
+  });
+  if (!response.ok) {
+    throw new Error("Failed to update organization");
+  }
+  return response.json();
+}
+
+export async function bulkImportOrganizations(): Promise<{ message: string; count: number }> {
+  const response = await fetch("/api/organizations/bulk-import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  if (!response.ok) {
+    throw new Error("Failed to bulk import organizations");
+  }
+  return response.json();
+}
+
+export async function startPipeline(): Promise<{ message: string; status: string }> {
+  const response = await fetch("/api/pipeline/start", {
+    method: "POST",
+  });
+  if (!response.ok) {
+    throw new Error("Failed to start pipeline");
+  }
+  return response.json();
+}
