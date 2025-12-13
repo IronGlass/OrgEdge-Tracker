@@ -12,7 +12,9 @@ import {
   LayoutDashboard,
   FileSpreadsheet,
   AlertTriangle,
-  Save
+  Save,
+  BrainCircuit,
+  Globe
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -83,50 +85,65 @@ export default function Dashboard() {
                       </DialogDescription>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
-                      <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="engine" className="text-right">
-                          Engine
-                        </Label>
-                        <Select defaultValue="node">
-                          <SelectTrigger className="col-span-3">
-                            <SelectValue placeholder="Select engine" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="python">Python (Pandas/BS4)</SelectItem>
-                            <SelectItem value="node">Node.js (Puppeteer/Cheerio)</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="depth" className="text-right">
-                          Search Depth
-                        </Label>
-                        <Select defaultValue="standard">
-                          <SelectTrigger className="col-span-3">
-                            <SelectValue placeholder="Select depth" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="fast">Fast (Wikidata only)</SelectItem>
-                            <SelectItem value="standard">Standard (Wiki + Official Site)</SelectItem>
-                            <SelectItem value="deep">Deep (Wiki + Site + LinkedIn + News)</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="grid grid-cols-4 items-center gap-4">
-                        <Label className="text-right">
-                          Enrichment
-                        </Label>
-                        <div className="col-span-3 flex items-center space-x-2">
-                           <Switch id="llm-enrich" defaultChecked />
-                           <Label htmlFor="llm-enrich">Use LLM for ambiguity resolution</Label>
+                      
+                      {/* LLM Section */}
+                      <div className="space-y-3 border-b pb-4">
+                        <h4 className="font-medium text-sm flex items-center gap-2">
+                            <BrainCircuit className="w-4 h-4 text-violet-600" />
+                            Intelligence Engine
+                        </h4>
+                        <div className="grid grid-cols-4 items-center gap-4">
+                            <Label htmlFor="llm-provider" className="text-right text-xs">Provider</Label>
+                            <Select defaultValue="openai">
+                                <SelectTrigger className="col-span-3 h-8">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="openai">OpenAI (GPT-4o)</SelectItem>
+                                    <SelectItem value="anthropic">Anthropic (Claude 3.5)</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div className="grid grid-cols-4 items-center gap-4">
+                            <Label htmlFor="openai-key" className="text-right text-xs">API Key</Label>
+                            <div className="col-span-3 relative">
+                                <div className="absolute inset-y-0 left-2 flex items-center pointer-events-none">
+                                    <div className="w-1.5 h-1.5 rounded-full bg-green-500" />
+                                </div>
+                                <Input id="openai-key" type="password" value="sk_live_Bk4..." className="h-8 pl-6 font-mono text-xs bg-muted/50" disabled />
+                                <span className="absolute right-2 top-2 text-[10px] text-muted-foreground">Linked from Secrets</span>
+                            </div>
                         </div>
                       </div>
-                       <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="api-key" className="text-right">
-                          Search API
-                        </Label>
-                        <Input id="api-key" type="password" value="sk_test_123456789" className="col-span-3" />
+
+                      {/* Search Section */}
+                      <div className="space-y-3 pt-2">
+                        <h4 className="font-medium text-sm flex items-center gap-2">
+                            <Globe className="w-4 h-4 text-blue-500" />
+                            Web Search
+                        </h4>
+                        <div className="bg-blue-50/50 border border-blue-100 rounded-md p-2 text-[10px] text-blue-700 mb-2">
+                            <strong>Why is this needed?</strong> OpenAI analyzes text, but cannot "Google" the web to find the company websites. You need a search provider to find the URLs first.
+                        </div>
+                        <div className="grid grid-cols-4 items-center gap-4">
+                            <Label htmlFor="search-provider" className="text-right text-xs">Provider</Label>
+                            <Select defaultValue="bing">
+                                <SelectTrigger className="col-span-3 h-8">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="bing">Bing Web Search API (Recommended)</SelectItem>
+                                    <SelectItem value="google">Google Custom Search API</SelectItem>
+                                    <SelectItem value="serp">SerpAPI</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div className="grid grid-cols-4 items-center gap-4">
+                            <Label htmlFor="search-key" className="text-right text-xs">API Key</Label>
+                            <Input id="search-key" type="password" placeholder="Enter Bing/SerpAPI Key" className="col-span-3 h-8" />
+                        </div>
                       </div>
+
                     </div>
                     <DialogFooter>
                       <Button type="submit" className="gap-2"><Save className="w-4 h-4" /> Save Configuration</Button>
