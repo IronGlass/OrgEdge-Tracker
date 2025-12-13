@@ -1,38 +1,95 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { eq } from "drizzle-orm";
+import { type User, type InsertUser, users, type Organization, type InsertOrganization, organizations } from "@shared/schema";
+import pg from "pg";
 
-// modify the interface with any CRUD methods
-// you might need
+const { Pool } = pg;
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+});
+
+const db = drizzle(pool);
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  
+  getAllOrganizations(): Promise<Organization[]>;
+  getOrganization(id: string): Promise<Organization | undefined>;
+  createOrganization(org: InsertOrganization): Promise<Organization>;
+  createOrganizationsBulk(orgs: InsertOrganization[]): Promise<Organization[]>;
+  updateOrganization(id: string, updates: Partial<InsertOrganization>): Promise<Organization | undefined>;
+  getOrganizationStats(): Promise<{
+    total: number;
+    enriched: number;
+    reviewNeeded: number;
+    avgConfidence: number;
+  }>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
-  }
-
+export class DbStorage implements IStorage {
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+    const result = await db.select().from(users).where(eq(users.id, id));
+    return result[0];
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+    const result = await db.select().from(users).where(eq(users.username, username));
+    return result[0];
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+    const result = await db.insert(users).values(insertUser).returning();
+    return result[0];
+  }
+
+  async getAllOrganizations(): Promise<Organization[]> {
+    return await db.select().from(organizations);
+  }
+
+  async getOrganization(id: string): Promise<Organization | undefined> {
+    const result = await db.select().from(organizations).where(eq(organizations.id, id));
+    return result[0];
+  }
+
+  async createOrganization(org: InsertOrganization): Promise<Organization> {
+    const result = await db.insert(organizations).values(org).returning();
+    return result[0];
+  }
+
+  async createOrganizationsBulk(orgs: InsertOrganization[]): Promise<Organization[]> {
+    if (orgs.length === 0) return [];
+    const result = await db.insert(organizations).values(orgs).returning();
+    return result;
+  }
+
+  async updateOrganization(id: string, updates: Partial<InsertOrganization>): Promise<Organization | undefined> {
+    const result = await db
+      .update(organizations)
+      .set({ ...updates, lastUpdated: new Date().toISOString() })
+      .where(eq(organizations.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async getOrganizationStats(): Promise<{
+    total: number;
+    enriched: number;
+    reviewNeeded: number;
+    avgConfidence: number;
+  }> {
+    const allOrgs = await db.select().from(organizations);
+    const total = allOrgs.length;
+    const enriched = allOrgs.filter(org => org.status === 'verified').length;
+    const reviewNeeded = allOrgs.filter(org => org.status === 'review_needed').length;
+    const avgConfidence = total > 0 
+      ? allOrgs.reduce((sum, org) => sum + org.confidenceScore, 0) / total 
+      : 0;
+
+    return { total, enriched, reviewNeeded, avgConfidence };
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DbStorage();
