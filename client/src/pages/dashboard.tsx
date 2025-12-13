@@ -36,7 +36,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { fetchOrganizations, fetchOrganizationStats, bulkImportOrganizations, deleteOrganization } from "@/lib/api";
+import { fetchOrganizations, fetchOrganizationStats, bulkImportOrganizations, deleteOrganization, getPipelineStatus } from "@/lib/api";
 
 export default function Dashboard() {
   const { toast } = useToast();
@@ -53,6 +53,12 @@ export default function Dashboard() {
   const { data: stats } = useQuery({
     queryKey: ["stats"],
     queryFn: fetchOrganizationStats,
+  });
+
+  const { data: pipelineStatus } = useQuery({
+    queryKey: ["pipelineStatus"],
+    queryFn: getPipelineStatus,
+    refetchInterval: 5000,
   });
 
   const importMutation = useMutation({
@@ -319,10 +325,31 @@ export default function Dashboard() {
                     <TabsTrigger value="analytics" className="gap-2"><LayoutDashboard className="w-4 h-4" /> Analytics</TabsTrigger>
                 </TabsList>
                 
-                <div className="flex items-center gap-2 text-sm text-muted-foreground bg-secondary/50 px-3 py-1 rounded-md">
-                     <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-                     Pipeline Active: Processing batch 12...
-                </div>
+                {pipelineStatus && (
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground bg-secondary/50 px-3 py-1 rounded-md">
+                     {pipelineStatus.status === "running" ? (
+                       <>
+                         <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+                         Processing: {pipelineStatus.currentOrg || "Starting..."}
+                       </>
+                     ) : pipelineStatus.status === "completed" ? (
+                       <>
+                         <span className="w-2 h-2 rounded-full bg-green-500" />
+                         Pipeline Complete
+                       </>
+                     ) : pipelineStatus.status === "failed" ? (
+                       <>
+                         <span className="w-2 h-2 rounded-full bg-red-500" />
+                         Pipeline Failed
+                       </>
+                     ) : (
+                       <>
+                         <span className="w-2 h-2 rounded-full bg-gray-400" />
+                         Pipeline Idle
+                       </>
+                     )}
+                  </div>
+                )}
             </div>
             
             <TabsContent value="data" className="space-y-4">

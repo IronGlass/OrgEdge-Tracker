@@ -57,12 +57,51 @@ export async function bulkImportOrganizations(): Promise<{ message: string; coun
   return response.json();
 }
 
-export async function startPipeline(): Promise<{ message: string; status: string }> {
+export interface PipelineStatus {
+  status: "idle" | "running" | "completed" | "failed";
+  startTime: number | null;
+  processed: number;
+  success: number;
+  failed: number;
+  currentOrg: string | null;
+  logs: string[];
+  stats: {
+    total: number;
+    enriched: number;
+    reviewNeeded: number;
+    avgConfidence: number;
+    pending?: number;
+    verified?: number;
+    failed?: number;
+  };
+}
+
+export async function startPipeline(maxOrgs?: number): Promise<{ message: string; status: string }> {
   const response = await fetch("/api/pipeline/start", {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ maxOrgs }),
   });
   if (!response.ok) {
     throw new Error("Failed to start pipeline");
+  }
+  return response.json();
+}
+
+export async function getPipelineStatus(): Promise<PipelineStatus> {
+  const response = await fetch("/api/pipeline/status");
+  if (!response.ok) {
+    throw new Error("Failed to fetch pipeline status");
+  }
+  return response.json();
+}
+
+export async function stopPipeline(): Promise<{ message: string }> {
+  const response = await fetch("/api/pipeline/stop", {
+    method: "POST",
+  });
+  if (!response.ok) {
+    throw new Error("Failed to stop pipeline");
   }
   return response.json();
 }
