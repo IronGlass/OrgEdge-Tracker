@@ -11,9 +11,29 @@ import {
   RefreshCw,
   LayoutDashboard,
   FileSpreadsheet,
-  AlertTriangle
+  AlertTriangle,
+  Save
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 
 export default function Dashboard() {
   return (
@@ -48,10 +68,72 @@ export default function Dashboard() {
                 <p className="text-muted-foreground mt-2">Imported list of 2,400 organizations from "Organization_List.txt"</p>
             </div>
             <div className="flex items-center gap-3">
-                <Button variant="outline" className="gap-2">
-                    <Settings2 className="w-4 h-4" />
-                    Configure Pipeline
-                </Button>
+                <Dialog>
+                  <DialogTrigger asChild>
+                    <Button variant="outline" className="gap-2">
+                        <Settings2 className="w-4 h-4" />
+                        Configure Pipeline
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="sm:max-w-[500px]">
+                    <DialogHeader>
+                      <DialogTitle>Pipeline Configuration</DialogTitle>
+                      <DialogDescription>
+                        Configure the extraction engine and data sources.
+                      </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-4 py-4">
+                      <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="engine" className="text-right">
+                          Engine
+                        </Label>
+                        <Select defaultValue="node">
+                          <SelectTrigger className="col-span-3">
+                            <SelectValue placeholder="Select engine" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="python">Python (Pandas/BS4)</SelectItem>
+                            <SelectItem value="node">Node.js (Puppeteer/Cheerio)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="depth" className="text-right">
+                          Search Depth
+                        </Label>
+                        <Select defaultValue="standard">
+                          <SelectTrigger className="col-span-3">
+                            <SelectValue placeholder="Select depth" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="fast">Fast (Wikidata only)</SelectItem>
+                            <SelectItem value="standard">Standard (Wiki + Official Site)</SelectItem>
+                            <SelectItem value="deep">Deep (Wiki + Site + LinkedIn + News)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="grid grid-cols-4 items-center gap-4">
+                        <Label className="text-right">
+                          Enrichment
+                        </Label>
+                        <div className="col-span-3 flex items-center space-x-2">
+                           <Switch id="llm-enrich" defaultChecked />
+                           <Label htmlFor="llm-enrich">Use LLM for ambiguity resolution</Label>
+                        </div>
+                      </div>
+                       <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="api-key" className="text-right">
+                          Search API
+                        </Label>
+                        <Input id="api-key" type="password" value="sk_test_123456789" className="col-span-3" />
+                      </div>
+                    </div>
+                    <DialogFooter>
+                      <Button type="submit" className="gap-2"><Save className="w-4 h-4" /> Save Configuration</Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
+
                 <Button className="gap-2 bg-primary hover:bg-primary/90">
                     <Download className="w-4 h-4" />
                     Export Results
