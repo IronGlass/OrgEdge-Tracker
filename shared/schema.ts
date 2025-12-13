@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, real, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -16,3 +16,29 @@ export const insertUserSchema = createInsertSchema(users).pick({
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
+
+export const organizations = pgTable("organizations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  status: text("status", { enum: ['verified', 'review_needed', 'enriching', 'failed', 'pending'] }).notNull().default('pending'),
+  confidenceScore: real("confidence_score").notNull().default(0),
+  
+  country: text("country"),
+  locationCount: integer("location_count"),
+  hqLocation: text("hq_location"),
+  foundingYear: integer("founding_year"),
+  type: text("type", { enum: ['Industry', 'University/College', 'Nonprofit', 'Government'] }),
+  subtype: text("subtype"),
+  employeeCount: integer("employee_count"),
+  
+  source: text("source", { enum: ['Wikidata', 'Official Site', 'LinkedIn', 'Manual'] }).notNull().default('Manual'),
+  lastUpdated: timestamp("last_updated", { mode: 'string' }).notNull().default(sql`now()`),
+});
+
+export const insertOrganizationSchema = createInsertSchema(organizations).omit({
+  id: true,
+  lastUpdated: true,
+});
+
+export type InsertOrganization = z.infer<typeof insertOrganizationSchema>;
+export type Organization = typeof organizations.$inferSelect;
