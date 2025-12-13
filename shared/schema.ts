@@ -24,12 +24,14 @@ export const organizations = pgTable("organizations", {
   confidenceScore: real("confidence_score").notNull().default(0),
   
   country: text("country"),
+  state: text("state"),
   locationCount: integer("location_count"),
   hqLocation: text("hq_location"),
   foundingYear: integer("founding_year"),
   type: text("type", { enum: ['Industry', 'University/College', 'Nonprofit', 'Government'] }),
   subtype: text("subtype"),
   employeeCount: integer("employee_count"),
+  parentCompany: text("parent_company"),
   
   source: text("source", { enum: ['Wikidata', 'Official Site', 'LinkedIn', 'Manual'] }).notNull().default('Manual'),
   lastUpdated: timestamp("last_updated", { mode: 'string' }).notNull().default(sql`now()`),
