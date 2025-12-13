@@ -86,6 +86,22 @@ export default function Dashboard() {
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
                       
+                      {/* Engine Selection */}
+                      <div className="grid grid-cols-4 items-center gap-4 border-b pb-4">
+                        <Label htmlFor="engine" className="text-right">
+                          Engine
+                        </Label>
+                        <Select defaultValue="python">
+                          <SelectTrigger className="col-span-3">
+                            <SelectValue placeholder="Select engine" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="python">Python (Pandas/BS4) - Recommended</SelectItem>
+                            <SelectItem value="node">Node.js (Puppeteer/Cheerio)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
                       {/* LLM Section */}
                       <div className="space-y-3 border-b pb-4">
                         <h4 className="font-medium text-sm flex items-center gap-2">
