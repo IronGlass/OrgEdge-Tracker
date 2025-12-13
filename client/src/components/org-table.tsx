@@ -14,6 +14,10 @@ import {
 import { 
   ArrowUpDown, 
   ChevronDown, 
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   MoreHorizontal, 
   Search,
   CheckCircle,
@@ -75,7 +79,16 @@ const columns: ColumnDef<Organization>[] = [
   },
   {
     accessorKey: "name",
-    header: "Organization",
+    header: ({ column }) => (
+      <Button
+        variant="ghost"
+        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+        className="text-xs -ml-3"
+      >
+        Organization
+        <ArrowUpDown className="ml-2 h-3 w-3" />
+      </Button>
+    ),
     cell: ({ row }) => (
       <div className="flex flex-col">
         <span className="font-medium text-foreground">{row.getValue("name")}</span>
@@ -88,7 +101,16 @@ const columns: ColumnDef<Organization>[] = [
   },
   {
     accessorKey: "status",
-    header: "Status",
+    header: ({ column }) => (
+      <Button
+        variant="ghost"
+        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+        className="text-xs -ml-3"
+      >
+        Status
+        <ArrowUpDown className="ml-2 h-3 w-3" />
+      </Button>
+    ),
     cell: ({ row }) => {
       const status = row.getValue("status") as string;
       return (
@@ -135,7 +157,16 @@ const columns: ColumnDef<Organization>[] = [
   },
   {
     accessorKey: "country",
-    header: "Country",
+    header: ({ column }) => (
+      <Button
+        variant="ghost"
+        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+        className="text-xs -ml-3"
+      >
+        Country
+        <ArrowUpDown className="ml-2 h-3 w-3" />
+      </Button>
+    ),
     cell: ({ row }) => row.getValue("country") || <span className="text-muted-foreground italic text-xs">Missing</span>,
   },
   {
@@ -150,7 +181,16 @@ const columns: ColumnDef<Organization>[] = [
   },
   {
     accessorKey: "type",
-    header: "Type",
+    header: ({ column }) => (
+      <Button
+        variant="ghost"
+        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+        className="text-xs -ml-3"
+      >
+        Type
+        <ArrowUpDown className="ml-2 h-3 w-3" />
+      </Button>
+    ),
     cell: ({ row }) => {
        const type = row.getValue("type") as string;
        const subtype = row.original.subtype;
@@ -165,7 +205,16 @@ const columns: ColumnDef<Organization>[] = [
   },
   {
     accessorKey: "employeeCount",
-    header: "Employees",
+    header: ({ column }) => (
+      <Button
+        variant="ghost"
+        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+        className="text-xs -ml-3"
+      >
+        Employees
+        <ArrowUpDown className="ml-2 h-3 w-3" />
+      </Button>
+    ),
     cell: ({ row }) => {
       const count = row.getValue("employeeCount") as number;
       if (!count) return <span className="text-muted-foreground italic text-xs">Unknown</span>;
@@ -179,7 +228,16 @@ const columns: ColumnDef<Organization>[] = [
   },
   {
     accessorKey: "foundingYear",
-    header: "Founded",
+    header: ({ column }) => (
+      <Button
+        variant="ghost"
+        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+        className="text-xs -ml-3"
+      >
+        Founded
+        <ArrowUpDown className="ml-2 h-3 w-3" />
+      </Button>
+    ),
     cell: ({ row }) => row.getValue("foundingYear") || <span className="text-muted-foreground italic text-xs">-</span>,
   },
 ];
@@ -371,23 +429,50 @@ export function OrgTable({ data, onDelete }: OrgTableProps) {
           </TableBody>
         </Table>
       </div>
-      <div className="flex items-center justify-end space-x-2 py-4">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => table.previousPage()}
-          disabled={!table.getCanPreviousPage()}
-        >
-          Previous
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => table.nextPage()}
-          disabled={!table.getCanNextPage()}
-        >
-          Next
-        </Button>
+      <div className="flex items-center justify-between py-4">
+        <div className="text-sm text-muted-foreground">
+          Page {table.getState().pagination.pageIndex + 1} of {table.getPageCount()}
+        </div>
+        <div className="flex items-center space-x-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => table.setPageIndex(0)}
+            disabled={!table.getCanPreviousPage()}
+            data-testid="button-first-page"
+          >
+            <ChevronsLeft className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => table.previousPage()}
+            disabled={!table.getCanPreviousPage()}
+            data-testid="button-prev-page"
+          >
+            <ChevronLeft className="h-4 w-4" />
+            Previous
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => table.nextPage()}
+            disabled={!table.getCanNextPage()}
+            data-testid="button-next-page"
+          >
+            Next
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => table.setPageIndex(table.getPageCount() - 1)}
+            disabled={!table.getCanNextPage()}
+            data-testid="button-last-page"
+          >
+            <ChevronsRight className="h-4 w-4" />
+          </Button>
+        </div>
       </div>
     </div>
   );
