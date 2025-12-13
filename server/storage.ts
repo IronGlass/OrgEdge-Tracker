@@ -26,6 +26,9 @@ export interface IStorage {
     enriched: number;
     reviewNeeded: number;
     avgConfidence: number;
+    pending: number;
+    verified: number;
+    failed: number;
   }>;
   deleteOrganization(id: string): Promise<boolean>;
 }
@@ -80,16 +83,22 @@ export class DbStorage implements IStorage {
     enriched: number;
     reviewNeeded: number;
     avgConfidence: number;
+    pending: number;
+    verified: number;
+    failed: number;
   }> {
     const allOrgs = await db.select().from(organizations);
     const total = allOrgs.length;
-    const enriched = allOrgs.filter(org => org.status === 'verified').length;
+    const pending = allOrgs.filter(org => org.status === 'pending').length;
+    const verified = allOrgs.filter(org => org.status === 'verified').length;
     const reviewNeeded = allOrgs.filter(org => org.status === 'review_needed').length;
+    const failed = allOrgs.filter(org => org.status === 'failed').length;
+    const enriched = verified;
     const avgConfidence = total > 0 
       ? allOrgs.reduce((sum, org) => sum + org.confidenceScore, 0) / total 
       : 0;
 
-    return { total, enriched, reviewNeeded, avgConfidence };
+    return { total, enriched, reviewNeeded, avgConfidence, pending, verified, failed };
   }
 
   async deleteOrganization(id: string): Promise<boolean> {
