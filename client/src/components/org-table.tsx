@@ -262,6 +262,31 @@ const columns: ColumnDef<Organization>[] = [
     ),
     cell: ({ row }) => row.getValue("foundingYear") || <span className="text-muted-foreground italic text-xs">-</span>,
   },
+  {
+    accessorKey: "state",
+    header: "State",
+    cell: ({ row }) => {
+      const country = row.original.country;
+      const state = row.getValue("state") as string;
+      const isUSA = country === "United States" || country === "USA" || country === "US";
+      if (!isUSA) return <span className="text-muted-foreground text-xs">-</span>;
+      return state || <span className="text-muted-foreground italic text-xs">Missing</span>;
+    },
+  },
+  {
+    accessorKey: "parentCompany",
+    header: "Parent Company",
+    cell: ({ row }) => {
+      const parent = row.getValue("parentCompany") as string;
+      if (!parent) return <span className="text-muted-foreground text-xs">-</span>;
+      return (
+        <div className="flex items-center gap-1.5 text-xs">
+          <Building2 className="w-3 h-3 text-muted-foreground" />
+          <span className="truncate max-w-[120px]">{parent}</span>
+        </div>
+      );
+    },
+  },
 ];
 
 const createActionsColumn = (onDelete?: (id: string) => void, onEdit?: (org: Organization) => void): ColumnDef<Organization> => ({
@@ -327,6 +352,7 @@ export function OrgTable({ data, onDelete }: OrgTableProps) {
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([]);
   const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({});
   const [rowSelection, setRowSelection] = React.useState({});
+  const [statusFilter, setStatusFilter] = React.useState<string | null>(null);
   const [editingOrg, setEditingOrg] = React.useState<Organization | null>(null);
   const [editForm, setEditForm] = React.useState<EditFormData>({
     country: "",
@@ -440,14 +466,57 @@ export function OrgTable({ data, onDelete }: OrgTableProps) {
             
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="sm" className="h-9 gap-2">
-                         Status <ChevronDown className="h-3 w-3" />
+                    <Button variant="outline" size="sm" className="h-9 gap-2" data-testid="button-status-filter">
+                         {statusFilter ? statusFilter : "Status"} <ChevronDown className="h-3 w-3" />
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent>
-                    <DropdownMenuItem>Verified</DropdownMenuItem>
-                    <DropdownMenuItem>Review Needed</DropdownMenuItem>
-                    <DropdownMenuItem>Missing Data</DropdownMenuItem>
+                    <DropdownMenuItem 
+                      onClick={() => {
+                        setStatusFilter(null);
+                        table.getColumn("status")?.setFilterValue(undefined);
+                      }}
+                      data-testid="filter-status-all"
+                    >
+                      All Statuses
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem 
+                      onClick={() => {
+                        setStatusFilter("Verified");
+                        table.getColumn("status")?.setFilterValue("verified");
+                      }}
+                      data-testid="filter-status-verified"
+                    >
+                      Verified
+                    </DropdownMenuItem>
+                    <DropdownMenuItem 
+                      onClick={() => {
+                        setStatusFilter("Review Needed");
+                        table.getColumn("status")?.setFilterValue("review_needed");
+                      }}
+                      data-testid="filter-status-review"
+                    >
+                      Review Needed
+                    </DropdownMenuItem>
+                    <DropdownMenuItem 
+                      onClick={() => {
+                        setStatusFilter("Pending");
+                        table.getColumn("status")?.setFilterValue("pending");
+                      }}
+                      data-testid="filter-status-pending"
+                    >
+                      Pending
+                    </DropdownMenuItem>
+                    <DropdownMenuItem 
+                      onClick={() => {
+                        setStatusFilter("Processing");
+                        table.getColumn("status")?.setFilterValue("enriching");
+                      }}
+                      data-testid="filter-status-processing"
+                    >
+                      Processing
+                    </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
         </div>
