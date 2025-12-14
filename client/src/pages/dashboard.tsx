@@ -113,29 +113,7 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Top Navigation */}
-      <header className="border-b bg-card">
-        <div className="container mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center text-primary-foreground font-bold">
-              OR
-            </div>
-            <h1 className="font-semibold text-lg tracking-tight">OrgData Refinery</h1>
-          </div>
-          <div className="flex items-center gap-4">
-             <Button variant="ghost" size="sm" className="text-muted-foreground">Documentation</Button>
-             <div className="w-px h-6 bg-border" />
-             <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center text-xs font-medium">
-                    JD
-                </div>
-             </div>
-          </div>
-        </div>
-      </header>
-
-      <main className="container mx-auto px-6 py-8 space-y-8">
+    <div className="p-6 space-y-6">
         
         {/* Header Section */}
         <div className="flex items-end justify-between">
@@ -523,7 +501,6 @@ export default function Dashboard() {
                 </div>
             </TabsContent>
         </Tabs>
-      </main>
     </div>
   );
 }
