@@ -14,8 +14,10 @@ import {
   AlertTriangle,
   Save,
   BrainCircuit,
-  Globe
+  Globe,
+  Building2
 } from "lucide-react";
+import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
@@ -375,8 +377,149 @@ export default function Dashboard() {
             </TabsContent>
             
              <TabsContent value="analytics">
-                <div className="h-96 flex items-center justify-center border-2 border-dashed rounded-lg text-muted-foreground">
-                    Analytics visualizations would go here (Industry breakdown, Country map, etc.)
+                <div className="grid grid-cols-2 gap-6">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2">
+                        <Building2 className="w-5 h-5" />
+                        Organization Types
+                      </CardTitle>
+                      <CardDescription>Distribution by organization category</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      {(() => {
+                        const typeCounts = organizations.reduce((acc, org) => {
+                          const type = org.type || "Unclassified";
+                          acc[type] = (acc[type] || 0) + 1;
+                          return acc;
+                        }, {} as Record<string, number>);
+                        
+                        const chartData = Object.entries(typeCounts)
+                          .map(([name, value]) => ({ name, value }))
+                          .sort((a, b) => b.value - a.value);
+                        
+                        const COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#6b7280"];
+                        
+                        if (chartData.length === 0) {
+                          return (
+                            <div className="h-64 flex items-center justify-center text-muted-foreground">
+                              No organization data available
+                            </div>
+                          );
+                        }
+                        
+                        return (
+                          <div className="h-72">
+                            <ResponsiveContainer width="100%" height="100%">
+                              <PieChart>
+                                <Pie
+                                  data={chartData}
+                                  cx="50%"
+                                  cy="50%"
+                                  labelLine={false}
+                                  label={({ name, percent }) => `${name} (${(percent * 100).toFixed(0)}%)`}
+                                  outerRadius={80}
+                                  fill="#8884d8"
+                                  dataKey="value"
+                                >
+                                  {chartData.map((_, index) => (
+                                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                                  ))}
+                                </Pie>
+                                <Tooltip />
+                                <Legend />
+                              </PieChart>
+                            </ResponsiveContainer>
+                          </div>
+                        );
+                      })()}
+                    </CardContent>
+                  </Card>
+                  
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Type Breakdown</CardTitle>
+                      <CardDescription>Number of organizations by type</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      {(() => {
+                        const typeCounts = organizations.reduce((acc, org) => {
+                          const type = org.type || "Unclassified";
+                          acc[type] = (acc[type] || 0) + 1;
+                          return acc;
+                        }, {} as Record<string, number>);
+                        
+                        const chartData = Object.entries(typeCounts)
+                          .map(([name, count]) => ({ name, count }))
+                          .sort((a, b) => b.count - a.count);
+                        
+                        if (chartData.length === 0) {
+                          return (
+                            <div className="h-64 flex items-center justify-center text-muted-foreground">
+                              No organization data available
+                            </div>
+                          );
+                        }
+                        
+                        return (
+                          <div className="h-72">
+                            <ResponsiveContainer width="100%" height="100%">
+                              <BarChart data={chartData} layout="vertical" margin={{ left: 80 }}>
+                                <XAxis type="number" />
+                                <YAxis type="category" dataKey="name" width={75} tick={{ fontSize: 12 }} />
+                                <Tooltip />
+                                <Bar dataKey="count" fill="#3b82f6" radius={[0, 4, 4, 0]} />
+                              </BarChart>
+                            </ResponsiveContainer>
+                          </div>
+                        );
+                      })()}
+                    </CardContent>
+                  </Card>
+                  
+                  <Card className="col-span-2">
+                    <CardHeader>
+                      <CardTitle>Type Summary</CardTitle>
+                      <CardDescription>Quick stats for each organization type</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="grid grid-cols-5 gap-4">
+                        {(() => {
+                          const typeCounts = organizations.reduce((acc, org) => {
+                            const type = org.type || "Unclassified";
+                            acc[type] = (acc[type] || 0) + 1;
+                            return acc;
+                          }, {} as Record<string, number>);
+                          
+                          const typeData = Object.entries(typeCounts)
+                            .map(([type, count]) => ({ type, count }))
+                            .sort((a, b) => b.count - a.count);
+                          
+                          const typeIcons: Record<string, string> = {
+                            "Industry": "bg-blue-100 text-blue-700",
+                            "University/College": "bg-green-100 text-green-700",
+                            "Nonprofit": "bg-amber-100 text-amber-700",
+                            "Government": "bg-purple-100 text-purple-700",
+                            "Unclassified": "bg-gray-100 text-gray-700"
+                          };
+                          
+                          return typeData.map(({ type, count }) => (
+                            <div 
+                              key={type}
+                              className={`p-4 rounded-lg border ${typeIcons[type] || "bg-gray-100 text-gray-700"}`}
+                              data-testid={`type-card-${type.toLowerCase().replace(/[^a-z]/g, '-')}`}
+                            >
+                              <div className="text-2xl font-bold">{count.toLocaleString()}</div>
+                              <div className="text-sm font-medium">{type}</div>
+                              <div className="text-xs opacity-75">
+                                {((count / organizations.length) * 100).toFixed(1)}% of total
+                              </div>
+                            </div>
+                          ));
+                        })()}
+                      </div>
+                    </CardContent>
+                  </Card>
                 </div>
             </TabsContent>
         </Tabs>
