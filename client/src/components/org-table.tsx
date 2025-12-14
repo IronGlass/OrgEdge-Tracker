@@ -26,7 +26,11 @@ import {
   ExternalLink,
   MapPin,
   Building2,
-  Users
+  Users,
+  Pencil,
+  Trash2,
+  Save,
+  Loader2
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -41,6 +45,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -49,10 +54,27 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type { Organization } from "@shared/schema";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { Trash2 } from "lucide-react";
+import { updateOrganization } from "@/lib/api";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
 
 const columns: ColumnDef<Organization>[] = [
   {
@@ -242,7 +264,7 @@ const columns: ColumnDef<Organization>[] = [
   },
 ];
 
-const createActionsColumn = (onDelete?: (id: string) => void): ColumnDef<Organization> => ({
+const createActionsColumn = (onDelete?: (id: string) => void, onEdit?: (org: Organization) => void): ColumnDef<Organization> => ({
   id: "actions",
   enableHiding: false,
   cell: ({ row }) => {
@@ -265,7 +287,10 @@ const createActionsColumn = (onDelete?: (id: string) => void): ColumnDef<Organiz
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem>Verify Data</DropdownMenuItem>
-          <DropdownMenuItem>Edit Manually</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => onEdit?.(org)} data-testid={`button-edit-${org.id}`}>
+            <Pencil className="w-4 h-4 mr-2" />
+            Edit Manually
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem 
             className="text-red-600"
@@ -286,16 +311,97 @@ interface OrgTableProps {
   onDelete?: (id: string) => void;
 }
 
+interface EditFormData {
+  country: string;
+  state: string;
+  hqLocation: string;
+  type: string;
+  subtype: string;
+  employeeCount: string;
+  foundingYear: string;
+  parentCompany: string;
+}
+
 export function OrgTable({ data, onDelete }: OrgTableProps) {
   const [sorting, setSorting] = React.useState<SortingState>([]);
-  const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
-    []
-  );
-  const [columnVisibility, setColumnVisibility] =
-    React.useState<VisibilityState>({});
+  const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([]);
+  const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({});
   const [rowSelection, setRowSelection] = React.useState({});
+  const [editingOrg, setEditingOrg] = React.useState<Organization | null>(null);
+  const [editForm, setEditForm] = React.useState<EditFormData>({
+    country: "",
+    state: "",
+    hqLocation: "",
+    type: "",
+    subtype: "",
+    employeeCount: "",
+    foundingYear: "",
+    parentCompany: "",
+  });
 
-  const allColumns = React.useMemo(() => [...columns, createActionsColumn(onDelete)], [onDelete]);
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  const updateMutation = useMutation({
+    mutationFn: (data: { id: string; updates: Partial<Organization> }) =>
+      updateOrganization(data.id, data.updates),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["organizations"] });
+      queryClient.invalidateQueries({ queryKey: ["stats"] });
+      setEditingOrg(null);
+      toast({
+        title: "Organization Updated",
+        description: "Changes saved successfully.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Update Failed",
+        description: "Failed to save changes. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleEdit = (org: Organization) => {
+    setEditingOrg(org);
+    setEditForm({
+      country: org.country || "",
+      state: org.state || "",
+      hqLocation: org.hqLocation || "",
+      type: org.type || "",
+      subtype: org.subtype || "",
+      employeeCount: org.employeeCount?.toString() || "",
+      foundingYear: org.foundingYear?.toString() || "",
+      parentCompany: org.parentCompany || "",
+    });
+  };
+
+  const handleSaveEdit = () => {
+    if (!editingOrg) return;
+
+    const validTypes = ["Industry", "University/College", "Nonprofit", "Government"] as const;
+    const typeValue = validTypes.includes(editForm.type as any) 
+      ? (editForm.type as typeof validTypes[number]) 
+      : editingOrg.type;
+
+    const updates: Partial<Organization> = {
+      country: editForm.country || null,
+      state: editForm.state || null,
+      hqLocation: editForm.hqLocation || null,
+      type: typeValue,
+      subtype: editForm.subtype || null,
+      employeeCount: editForm.employeeCount ? parseInt(editForm.employeeCount) : null,
+      foundingYear: editForm.foundingYear ? parseInt(editForm.foundingYear) : null,
+      parentCompany: editForm.parentCompany || null,
+      status: "verified",
+      confidenceScore: 1.0,
+    };
+
+    updateMutation.mutate({ id: editingOrg.id, updates });
+  };
+
+  const allColumns = React.useMemo(() => [...columns, createActionsColumn(onDelete, handleEdit)], [onDelete]);
 
   const table = useReactTable({
     data,
@@ -474,6 +580,136 @@ export function OrgTable({ data, onDelete }: OrgTableProps) {
           </Button>
         </div>
       </div>
+
+      <Dialog open={!!editingOrg} onOpenChange={(open) => !open && setEditingOrg(null)}>
+        <DialogContent className="sm:max-w-[600px]">
+          <DialogHeader>
+            <DialogTitle>Edit Organization</DialogTitle>
+            <DialogDescription>
+              Manually update the data for {editingOrg?.name}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="country">Country</Label>
+                <Input
+                  id="country"
+                  value={editForm.country}
+                  onChange={(e) => setEditForm({ ...editForm, country: e.target.value })}
+                  placeholder="e.g., United States"
+                  data-testid="input-edit-country"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="state">State (US only)</Label>
+                <Input
+                  id="state"
+                  value={editForm.state}
+                  onChange={(e) => setEditForm({ ...editForm, state: e.target.value })}
+                  placeholder="e.g., CA"
+                  data-testid="input-edit-state"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="hqLocation">HQ Location</Label>
+              <Input
+                id="hqLocation"
+                value={editForm.hqLocation}
+                onChange={(e) => setEditForm({ ...editForm, hqLocation: e.target.value })}
+                placeholder="e.g., San Francisco, CA"
+                data-testid="input-edit-hq"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="type">Type</Label>
+                <Select
+                  value={editForm.type}
+                  onValueChange={(value) => setEditForm({ ...editForm, type: value })}
+                >
+                  <SelectTrigger data-testid="select-edit-type">
+                    <SelectValue placeholder="Select type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Industry">Industry</SelectItem>
+                    <SelectItem value="University/College">University/College</SelectItem>
+                    <SelectItem value="Nonprofit">Nonprofit</SelectItem>
+                    <SelectItem value="Government">Government</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="subtype">Subtype</Label>
+                <Input
+                  id="subtype"
+                  value={editForm.subtype}
+                  onChange={(e) => setEditForm({ ...editForm, subtype: e.target.value })}
+                  placeholder="e.g., Technology, Healthcare"
+                  data-testid="input-edit-subtype"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="employeeCount">Employee Count</Label>
+                <Input
+                  id="employeeCount"
+                  type="number"
+                  value={editForm.employeeCount}
+                  onChange={(e) => setEditForm({ ...editForm, employeeCount: e.target.value })}
+                  placeholder="e.g., 5000"
+                  data-testid="input-edit-employees"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="foundingYear">Founding Year</Label>
+                <Input
+                  id="foundingYear"
+                  type="number"
+                  value={editForm.foundingYear}
+                  onChange={(e) => setEditForm({ ...editForm, foundingYear: e.target.value })}
+                  placeholder="e.g., 1998"
+                  data-testid="input-edit-year"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="parentCompany">Parent Company</Label>
+              <Input
+                id="parentCompany"
+                value={editForm.parentCompany}
+                onChange={(e) => setEditForm({ ...editForm, parentCompany: e.target.value })}
+                placeholder="Leave empty if independent"
+                data-testid="input-edit-parent"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingOrg(null)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleSaveEdit} 
+              disabled={updateMutation.isPending}
+              data-testid="button-save-edit"
+            >
+              {updateMutation.isPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                <>
+                  <Save className="w-4 h-4 mr-2" />
+                  Save Changes
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
