@@ -1,26 +1,58 @@
 #!/usr/bin/env python3
 """
 NetworkX-based network analysis API for OrgData Refinery.
-Computes network metrics and exports results to Excel.
+Computes network metrics, exports results to Excel, and generates graph visualizations.
 """
 
 import json
 import sys
 import os
+import base64
 from io import BytesIO
 
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+import matplotlib.cm as cm
 import networkx as nx
 from networkx.algorithms import community
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
-import psycopg2
 
-def get_db_connection():
-    """Get database connection using DATABASE_URL."""
-    database_url = os.environ.get("DATABASE_URL")
-    if not database_url:
-        raise ValueError("DATABASE_URL environment variable not set")
-    return psycopg2.connect(database_url)
+mock_node_attributes = {
+    "3M": {"type": "Corporation", "year_founded": 1902},
+    "MIT": {"type": "University", "year_founded": 1861},
+    "Google ATAP": {"type": "Corporation", "year_founded": 2012},
+    "Levi Strauss": {"type": "Corporation", "year_founded": 1853},
+    "DuPont": {"type": "Corporation", "year_founded": 1802},
+    "Virginia Tech": {"type": "University", "year_founded": 1872},
+    "Intel": {"type": "Corporation", "year_founded": 1968},
+    "Clothing+": {"type": "Startup", "year_founded": 2010},
+    "Texas Instruments": {"type": "Corporation", "year_founded": 1951},
+    "Adafruit": {"type": "Startup", "year_founded": 2005},
+    "Nike": {"type": "Corporation", "year_founded": 1964},
+    "Oregon State University": {"type": "University", "year_founded": 1868},
+    "Patagonia": {"type": "Corporation", "year_founded": 1973},
+    "Fair Trade USA": {"type": "Non-Profit", "year_founded": 1998},
+    "Adidas": {"type": "Corporation", "year_founded": 1949},
+    "Parley for the Oceans": {"type": "Non-Profit", "year_founded": 2012},
+    "H&M": {"type": "Corporation", "year_founded": 1947},
+    "Ellen MacArthur Foundation": {"type": "Non-Profit", "year_founded": 2010},
+    "IFC": {"type": "Government", "year_founded": 1956},
+    "Cone Denim": {"type": "Corporation", "year_founded": 1891},
+    "Repreve": {"type": "Corporation", "year_founded": 2007},
+    "Bluesign": {"type": "Non-Profit", "year_founded": 2000},
+    "Better Cotton Initiative": {"type": "Non-Profit", "year_founded": 2009},
+}
+
+type_colors = {
+    "Corporation": "#3B82F6",
+    "University": "#10B981",
+    "Startup": "#F59E0B",
+    "Non-Profit": "#8B5CF6",
+    "Government": "#EF4444",
+    "Unknown": "#6B7280",
+}
 
 def fetch_relationships(sector: str, year_start: int, year_end: int):
     """Fetch relationships from database filtered by sector and year range."""
@@ -64,7 +96,25 @@ def build_graph(relationships: list) -> nx.Graph:
         G.add_edge(rel["source"], rel["target"], 
                    type=rel["type"], 
                    year=rel["year"])
+    for node in G.nodes():
+        attrs = mock_node_attributes.get(node, {"type": "Unknown", "year_founded": 2000})
+        G.nodes[node].update(attrs)
     return G
+
+def get_communities(G: nx.Graph) -> dict:
+    """Get community assignments for each node."""
+    if G.number_of_nodes() == 0:
+        return {}
+    try:
+        communities_gen = community.greedy_modularity_communities(G)
+        communities_list = list(communities_gen)
+        node_community = {}
+        for i, comm in enumerate(communities_list):
+            for node in comm:
+                node_community[node] = i
+        return node_community
+    except:
+        return {n: 0 for n in G.nodes()}
 
 def compute_network_metrics(G: nx.Graph) -> dict:
     """Compute network-level metrics."""
@@ -130,15 +180,7 @@ def compute_node_metrics(G: nx.Graph) -> list:
     except:
         betweenness_cent = {n: 0 for n in G.nodes()}
     
-    try:
-        communities_gen = community.greedy_modularity_communities(G)
-        communities_list = list(communities_gen)
-        node_community = {}
-        for i, comm in enumerate(communities_list):
-            for node in comm:
-                node_community[node] = i + 1
-    except:
-        node_community = {n: 0 for n in G.nodes()}
+    node_community = get_communities(G)
     
     node_metrics = []
     for node in sorted(G.nodes()):
@@ -147,7 +189,7 @@ def compute_node_metrics(G: nx.Graph) -> list:
             "degreeCentrality": degree_cent.get(node, 0),
             "closenessCentrality": closeness_cent.get(node, 0),
             "betweennessCentrality": betweenness_cent.get(node, 0),
-            "community": node_community.get(node, 0),
+            "community": node_community.get(node, 0) + 1,
         })
     
     node_metrics.sort(key=lambda x: x["degreeCentrality"], reverse=True)
@@ -166,6 +208,100 @@ def analyze_network(sector: str, year_start: int, year_end: int) -> dict:
         "networkLevel": network_metrics,
         "nodeLevel": node_metrics,
     }
+
+def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "type") -> bytes:
+    """Render network graph as PNG image with colored nodes."""
+    relationships = fetch_relationships(sector, year_start, year_end)
+    G = build_graph(relationships)
+    
+    if G.number_of_nodes() == 0:
+        fig, ax = plt.subplots(figsize=(10, 8))
+        ax.text(0.5, 0.5, "No data available for selected filters", 
+                ha='center', va='center', fontsize=14, color='gray')
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+        ax.axis('off')
+        
+        buffer = BytesIO()
+        fig.savefig(buffer, format='png', dpi=150, bbox_inches='tight', 
+                    facecolor='white', edgecolor='none')
+        plt.close(fig)
+        buffer.seek(0)
+        return buffer.getvalue()
+    
+    fig, ax = plt.subplots(figsize=(12, 9))
+    
+    pos = nx.spring_layout(G, k=2, iterations=50, seed=42)
+    
+    node_colors = []
+    legend_entries = {}
+    
+    if color_by == "type":
+        for node in G.nodes():
+            node_type = G.nodes[node].get("type", "Unknown")
+            color = type_colors.get(node_type, type_colors["Unknown"])
+            node_colors.append(color)
+            if node_type not in legend_entries:
+                legend_entries[node_type] = color
+                
+    elif color_by == "year":
+        years = [G.nodes[node].get("year_founded", 2000) for node in G.nodes()]
+        min_year = min(years) if years else 1900
+        max_year = max(years) if years else 2024
+        year_range = max_year - min_year if max_year != min_year else 1
+        
+        cmap = cm.get_cmap('viridis')
+        for node in G.nodes():
+            year = G.nodes[node].get("year_founded", 2000)
+            normalized = (year - min_year) / year_range
+            node_colors.append(cmap(normalized))
+            
+        sm = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(vmin=min_year, vmax=max_year))
+        sm.set_array([])
+        cbar = plt.colorbar(sm, ax=ax, shrink=0.5, label='Year Founded')
+        
+    elif color_by == "community":
+        node_community = get_communities(G)
+        num_communities = len(set(node_community.values())) if node_community else 1
+        cmap = cm.get_cmap('tab10')
+        
+        for node in G.nodes():
+            comm = node_community.get(node, 0)
+            color = cmap(comm % 10)
+            node_colors.append(color)
+            comm_label = f"Community {comm + 1}"
+            if comm_label not in legend_entries:
+                legend_entries[comm_label] = color
+    else:
+        node_colors = ["#3B82F6"] * G.number_of_nodes()
+    
+    nx.draw_networkx_edges(G, pos, ax=ax, edge_color='#CBD5E1', width=1.5, alpha=0.7)
+    
+    nx.draw_networkx_nodes(G, pos, ax=ax, node_color=node_colors, node_size=800, 
+                           edgecolors='white', linewidths=2)
+    
+    labels = {node: node if len(node) <= 15 else node[:12] + "..." for node in G.nodes()}
+    nx.draw_networkx_labels(G, pos, labels, ax=ax, font_size=8, font_weight='bold')
+    
+    if legend_entries and color_by != "year":
+        legend_handles = [plt.Line2D([0], [0], marker='o', color='w', 
+                                      markerfacecolor=color, markersize=10, label=label)
+                          for label, color in legend_entries.items()]
+        ax.legend(handles=legend_handles, loc='upper left', framealpha=0.9)
+    
+    sector_title = sector.replace("-", " ").title()
+    ax.set_title(f"{sector_title} Network ({year_start}-{year_end})", 
+                 fontsize=14, fontweight='bold', pad=20)
+    ax.axis('off')
+    
+    plt.tight_layout()
+    
+    buffer = BytesIO()
+    fig.savefig(buffer, format='png', dpi=150, bbox_inches='tight', 
+                facecolor='white', edgecolor='none')
+    plt.close(fig)
+    buffer.seek(0)
+    return buffer.getvalue()
 
 def export_to_excel(metrics: dict, sector: str, year_start: int, year_end: int) -> bytes:
     """Export metrics to Excel file."""
@@ -238,7 +374,7 @@ def main():
     """CLI entry point for testing."""
     if len(sys.argv) < 2:
         print("Usage: python network_analysis.py <command> [args]")
-        print("Commands: analyze, export")
+        print("Commands: analyze, export, render")
         sys.exit(1)
     
     command = sys.argv[1]
@@ -263,6 +399,15 @@ def main():
         with open(filename, "wb") as f:
             f.write(excel_data)
         print(f"Exported to {filename}")
+    
+    elif command == "render":
+        sector = sys.argv[2] if len(sys.argv) > 2 else "e-textiles"
+        year_start = int(sys.argv[3]) if len(sys.argv) > 3 else 2018
+        year_end = int(sys.argv[4]) if len(sys.argv) > 4 else 2024
+        color_by = sys.argv[5] if len(sys.argv) > 5 else "type"
+        
+        png_data = render_graph(sector, year_start, year_end, color_by)
+        sys.stdout.buffer.write(png_data)
 
 if __name__ == "__main__":
     main()

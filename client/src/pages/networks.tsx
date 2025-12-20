@@ -31,6 +31,7 @@ import {
   Cpu,
   Leaf,
   Palette,
+  Image as ImageIcon,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -61,44 +62,56 @@ const colorByOptions = [
   { value: "community", label: "Community" },
 ];
 
-const sizeByOptions = [
-  { value: "degree", label: "Degree Centrality" },
-  { value: "betweenness", label: "Betweenness Centrality" },
-  { value: "employees", label: "Employee Count" },
-];
-
 export default function Networks() {
   const { toast } = useToast();
   const [sector, setSector] = React.useState<SectorType>("e-textiles");
   const [yearStart, setYearStart] = React.useState("2018");
   const [yearEnd, setYearEnd] = React.useState("2024");
   const [colorBy, setColorBy] = React.useState("type");
-  const [sizeBy, setSizeBy] = React.useState("degree");
   const [isAnalyzing, setIsAnalyzing] = React.useState(false);
   const [metrics, setMetrics] = React.useState<NetworkMetrics | null>(null);
+  const [graphImage, setGraphImage] = React.useState<string | null>(null);
 
   const handleAnalyze = async () => {
     setIsAnalyzing(true);
     try {
-      const response = await fetch("/api/network/analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sector,
-          yearStart: parseInt(yearStart),
-          yearEnd: parseInt(yearEnd),
+      const [metricsResponse, graphResponse] = await Promise.all([
+        fetch("/api/network/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sector,
+            yearStart: parseInt(yearStart),
+            yearEnd: parseInt(yearEnd),
+          }),
         }),
-      });
+        fetch("/api/network/graph", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sector,
+            yearStart: parseInt(yearStart),
+            yearEnd: parseInt(yearEnd),
+            colorBy,
+          }),
+        }),
+      ]);
       
-      if (!response.ok) {
+      if (!metricsResponse.ok) {
         throw new Error("Failed to analyze network");
       }
       
-      const data = await response.json();
-      setMetrics(data);
+      const metricsData = await metricsResponse.json();
+      setMetrics(metricsData);
+      
+      if (graphResponse.ok) {
+        const graphData = await graphResponse.json();
+        setGraphImage(graphData.image);
+      }
+      
       toast({
         title: "Analysis Complete",
-        description: `Analyzed ${data.networkLevel.numNodes} nodes and ${data.networkLevel.numEdges} edges.`,
+        description: `Analyzed ${metricsData.networkLevel.numNodes} nodes and ${metricsData.networkLevel.numEdges} edges.`,
       });
     } catch (error) {
       toast({
@@ -279,22 +292,6 @@ export default function Networks() {
                   </SelectContent>
                 </Select>
               </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="size-by">Size Nodes By</Label>
-                <Select value={sizeBy} onValueChange={setSizeBy}>
-                  <SelectTrigger id="size-by" data-testid="select-size-by">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {sizeByOptions.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
             </CardContent>
           </Card>
         </div>
@@ -355,11 +352,43 @@ export default function Networks() {
             </Card>
           </div>
 
-          <Tabs defaultValue="node-metrics" className="w-full">
+          <Tabs defaultValue="graph" className="w-full">
             <TabsList>
+              <TabsTrigger value="graph" data-testid="tab-graph">
+                <ImageIcon className="w-4 h-4 mr-2" />
+                Network Graph
+              </TabsTrigger>
               <TabsTrigger value="node-metrics" data-testid="tab-node-metrics">Node-Level Metrics</TabsTrigger>
               <TabsTrigger value="summary" data-testid="tab-summary">Summary Statistics</TabsTrigger>
             </TabsList>
+
+            <TabsContent value="graph" className="mt-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Network Visualization</CardTitle>
+                  <CardDescription>
+                    Visual representation of the organizational network
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {!graphImage ? (
+                    <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+                      <ImageIcon className="w-16 h-16 mb-4 opacity-50" />
+                      <p>Run an analysis to generate the network graph</p>
+                    </div>
+                  ) : (
+                    <div className="flex justify-center">
+                      <img 
+                        src={graphImage} 
+                        alt="Network Graph" 
+                        className="max-w-full rounded-lg border"
+                        data-testid="network-graph-image"
+                      />
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
 
             <TabsContent value="node-metrics" className="mt-4">
               <Card>
