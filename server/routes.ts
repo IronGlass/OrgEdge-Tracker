@@ -170,7 +170,7 @@ export async function registerRoutes(
 
   app.post("/api/organizations/upload", async (req, res) => {
     try {
-      const { names } = req.body;
+      const { names, markRemovals = false } = req.body;
       
       if (!Array.isArray(names)) {
         return res.status(400).json({ message: "Names must be an array" });
@@ -178,6 +178,7 @@ export async function registerRoutes(
 
       const existingOrgs = await storage.getAllOrganizations();
       const existingNames = new Set(existingOrgs.map(org => normalizeOrgName(org.name)));
+      const uploadNames = new Set(names.map((n: string) => normalizeOrgName(n)));
       
       const seenNormalized = new Set<string>();
       const newOrgs: { name: string; status: "pending"; confidenceScore: number; source: "Manual" }[] = [];
@@ -198,10 +199,21 @@ export async function registerRoutes(
 
       const created = await storage.createOrganizationsBulk(newOrgs);
       
+      let markedForRemoval = 0;
+      if (markRemovals) {
+        for (const org of existingOrgs) {
+          if (!uploadNames.has(normalizeOrgName(org.name))) {
+            await storage.updateOrganization(org.id, { status: "removal" });
+            markedForRemoval++;
+          }
+        }
+      }
+      
       res.status(201).json({
         message: `Added ${created.length} new organizations`,
         added: created.length,
         skipped: names.length - created.length,
+        markedForRemoval,
       });
     } catch (error) {
       console.error("Error uploading organizations:", error);

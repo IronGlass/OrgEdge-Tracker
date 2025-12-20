@@ -42,6 +42,7 @@ import { fetchOrganizations, fetchOrganizationStats, bulkImportOrganizations, de
 import { Loader2, Plus, AlertTriangle as AlertTriangleIcon, CheckCircle, XCircle } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Checkbox } from "@/components/ui/checkbox";
 import * as XLSX from "xlsx";
 
 function parseCSV(text: string): string[] {
@@ -78,6 +79,7 @@ export default function Dashboard() {
   const [isPreviewLoading, setIsPreviewLoading] = React.useState(false);
   const [uploadNames, setUploadNames] = React.useState<string[]>([]);
   const [isUploading, setIsUploading] = React.useState(false);
+  const [markRemovals, setMarkRemovals] = React.useState(true);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   const { data: organizations = [], isLoading: isLoadingOrgs } = useQuery({
@@ -232,16 +234,23 @@ export default function Dashboard() {
   const handleConfirmUpload = async () => {
     setIsUploading(true);
     try {
-      const result = await smartUploadOrganizations(uploadNames);
+      const shouldMarkRemovals = Boolean(markRemovals && uploadPreview && uploadPreview.notInUpload.length > 0);
+      const result = await smartUploadOrganizations(uploadNames, shouldMarkRemovals);
       queryClient.invalidateQueries({ queryKey: ["organizations"] });
       queryClient.invalidateQueries({ queryKey: ["stats"] });
+      
+      let description = `Added ${result.added} new organizations.`;
+      if (result.skipped > 0) description += ` ${result.skipped} duplicates skipped.`;
+      if (result.markedForRemoval > 0) description += ` ${result.markedForRemoval} marked for removal.`;
+      
       toast({
         title: "Upload Complete",
-        description: `Added ${result.added} new organizations. ${result.skipped} duplicates skipped.`,
+        description,
       });
       setUploadOpen(false);
       setUploadPreview(null);
       setUploadNames([]);
+      setMarkRemovals(true);
     } catch (error) {
       toast({
         title: "Error",
@@ -422,7 +431,17 @@ export default function Dashboard() {
                                   {uploadPreview.notInUpload.length > 30 && `... and ${uploadPreview.notInUpload.length - 30} more`}
                                 </div>
                               </ScrollArea>
-                              <p className="text-xs mt-2">You may want to remove these manually if they're no longer needed.</p>
+                              <div className="flex items-center gap-2 mt-3 pt-2 border-t border-amber-200">
+                                <Checkbox 
+                                  id="mark-removals" 
+                                  checked={markRemovals}
+                                  onCheckedChange={(checked: boolean) => setMarkRemovals(checked === true)}
+                                  data-testid="checkbox-mark-removals"
+                                />
+                                <Label htmlFor="mark-removals" className="text-sm font-medium text-amber-800 cursor-pointer">
+                                  Mark these as "Removal" status for easy filtering
+                                </Label>
+                              </div>
                             </AlertDescription>
                           </Alert>
                         )}

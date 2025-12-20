@@ -136,15 +136,16 @@ export async function previewOrganizationUpload(names: string[]): Promise<SmartU
   return response.json();
 }
 
-export async function smartUploadOrganizations(names: string[]): Promise<{ 
+export async function smartUploadOrganizations(names: string[], markRemovals: boolean = false): Promise<{ 
   message: string; 
   added: number;
   skipped: number;
+  markedForRemoval: number;
 }> {
   const response = await fetch("/api/organizations/upload", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ names }),
+    body: JSON.stringify({ names, markRemovals }),
   });
   if (!response.ok) {
     throw new Error("Failed to upload organizations");

@@ -141,6 +141,7 @@ const columns: ColumnDef<Organization>[] = [
           {status === 'review_needed' && <Badge variant="outline" className="badge-warning gap-1"><AlertCircle className="w-3 h-3" /> Review</Badge>}
           {status === 'enriching' && <Badge variant="outline" className="bg-blue-50 text-blue-600 border-blue-200 gap-1"><Clock className="w-3 h-3 animate-pulse" /> Processing</Badge>}
           {status === 'pending' && <Badge variant="outline" className="badge-neutral">Pending</Badge>}
+          {status === 'removal' && <Badge variant="outline" className="bg-red-50 text-red-600 border-red-200 gap-1"><Trash2 className="w-3 h-3" /> Removal</Badge>}
         </div>
       );
     },

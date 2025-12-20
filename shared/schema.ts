@@ -20,7 +20,7 @@ export type User = typeof users.$inferSelect;
 export const organizations = pgTable("organizations", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
-  status: text("status", { enum: ['verified', 'review_needed', 'enriching', 'failed', 'pending'] }).notNull().default('pending'),
+  status: text("status", { enum: ['verified', 'review_needed', 'enriching', 'failed', 'pending', 'removal'] }).notNull().default('pending'),
   confidenceScore: real("confidence_score").notNull().default(0),
   
   country: text("country"),
