@@ -58,7 +58,6 @@ type SectorType = "e-textiles" | "sustainable";
 
 const colorByOptions = [
   { value: "type", label: "Organization Type" },
-  { value: "year", label: "Year Founded" },
   { value: "community", label: "Community" },
 ];
 
@@ -68,6 +67,7 @@ export default function Networks() {
   const [yearStart, setYearStart] = React.useState("2018");
   const [yearEnd, setYearEnd] = React.useState("2024");
   const [colorBy, setColorBy] = React.useState("type");
+  const [greyInternational, setGreyInternational] = React.useState(false);
   const [isAnalyzing, setIsAnalyzing] = React.useState(false);
   const [metrics, setMetrics] = React.useState<NetworkMetrics | null>(null);
   const [graphImage, setGraphImage] = React.useState<string | null>(null);
@@ -93,6 +93,7 @@ export default function Networks() {
             yearStart: parseInt(yearStart),
             yearEnd: parseInt(yearEnd),
             colorBy,
+            greyInternational,
           }),
         }),
       ]);
@@ -291,6 +292,25 @@ export default function Networks() {
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="international">International Nodes</Label>
+                <Select 
+                  value={greyInternational ? "on" : "off"} 
+                  onValueChange={(v) => setGreyInternational(v === "on")}
+                >
+                  <SelectTrigger id="international" data-testid="select-international">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="off">Show Colored</SelectItem>
+                    <SelectItem value="on">Show Grey</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  When "Grey" is on, non-US organizations appear grey
+                </p>
               </div>
             </CardContent>
           </Card>

@@ -20,39 +20,40 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 
 mock_node_attributes = {
-    "3M": {"type": "Corporation", "year_founded": 1902},
-    "MIT": {"type": "University", "year_founded": 1861},
-    "Google ATAP": {"type": "Corporation", "year_founded": 2012},
-    "Levi Strauss": {"type": "Corporation", "year_founded": 1853},
-    "DuPont": {"type": "Corporation", "year_founded": 1802},
-    "Virginia Tech": {"type": "University", "year_founded": 1872},
-    "Intel": {"type": "Corporation", "year_founded": 1968},
-    "Clothing+": {"type": "Startup", "year_founded": 2010},
-    "Texas Instruments": {"type": "Corporation", "year_founded": 1951},
-    "Adafruit": {"type": "Startup", "year_founded": 2005},
-    "Nike": {"type": "Corporation", "year_founded": 1964},
-    "Oregon State University": {"type": "University", "year_founded": 1868},
-    "Patagonia": {"type": "Corporation", "year_founded": 1973},
-    "Fair Trade USA": {"type": "Non-Profit", "year_founded": 1998},
-    "Adidas": {"type": "Corporation", "year_founded": 1949},
-    "Parley for the Oceans": {"type": "Non-Profit", "year_founded": 2012},
-    "H&M": {"type": "Corporation", "year_founded": 1947},
-    "Ellen MacArthur Foundation": {"type": "Non-Profit", "year_founded": 2010},
-    "IFC": {"type": "Government", "year_founded": 1956},
-    "Cone Denim": {"type": "Corporation", "year_founded": 1891},
-    "Repreve": {"type": "Corporation", "year_founded": 2007},
-    "Bluesign": {"type": "Non-Profit", "year_founded": 2000},
-    "Better Cotton Initiative": {"type": "Non-Profit", "year_founded": 2009},
+    "3M": {"type": "Industry", "year_founded": 1902, "country": "USA"},
+    "MIT": {"type": "University/College", "year_founded": 1861, "country": "USA"},
+    "Google ATAP": {"type": "Industry", "year_founded": 2012, "country": "USA"},
+    "Levi Strauss": {"type": "Industry", "year_founded": 1853, "country": "USA"},
+    "DuPont": {"type": "Industry", "year_founded": 1802, "country": "USA"},
+    "Virginia Tech": {"type": "University/College", "year_founded": 1872, "country": "USA"},
+    "Intel": {"type": "Industry", "year_founded": 1968, "country": "USA"},
+    "Clothing+": {"type": "Industry", "year_founded": 2010, "country": "Finland"},
+    "Texas Instruments": {"type": "Industry", "year_founded": 1951, "country": "USA"},
+    "Adafruit": {"type": "Industry", "year_founded": 2005, "country": "USA"},
+    "Nike": {"type": "Industry", "year_founded": 1964, "country": "USA"},
+    "Oregon State University": {"type": "University/College", "year_founded": 1868, "country": "USA"},
+    "Patagonia": {"type": "Industry", "year_founded": 1973, "country": "USA"},
+    "Fair Trade USA": {"type": "Nonprofit", "year_founded": 1998, "country": "USA"},
+    "Adidas": {"type": "Industry", "year_founded": 1949, "country": "Germany"},
+    "Parley for the Oceans": {"type": "Nonprofit", "year_founded": 2012, "country": "USA"},
+    "H&M": {"type": "Industry", "year_founded": 1947, "country": "Sweden"},
+    "Ellen MacArthur Foundation": {"type": "Nonprofit", "year_founded": 2010, "country": "UK"},
+    "IFC": {"type": "Government", "year_founded": 1956, "country": "USA"},
+    "Cone Denim": {"type": "Industry", "year_founded": 1891, "country": "USA"},
+    "Repreve": {"type": "Industry", "year_founded": 2007, "country": "USA"},
+    "Bluesign": {"type": "Nonprofit", "year_founded": 2000, "country": "Switzerland"},
+    "Better Cotton Initiative": {"type": "Nonprofit", "year_founded": 2009, "country": "Switzerland"},
 }
 
 type_colors = {
-    "Corporation": "#3B82F6",
-    "University": "#10B981",
-    "Startup": "#F59E0B",
-    "Non-Profit": "#8B5CF6",
+    "Industry": "#3B82F6",
+    "University/College": "#10B981",
+    "Nonprofit": "#8B5CF6",
     "Government": "#EF4444",
     "Unknown": "#6B7280",
 }
+
+INTERNATIONAL_GREY = "#9CA3AF"
 
 def fetch_relationships(sector: str, year_start: int, year_end: int):
     """Fetch relationships from database filtered by sector and year range."""
@@ -97,7 +98,7 @@ def build_graph(relationships: list) -> nx.Graph:
                    type=rel["type"], 
                    year=rel["year"])
     for node in G.nodes():
-        attrs = mock_node_attributes.get(node, {"type": "Unknown", "year_founded": 2000})
+        attrs = mock_node_attributes.get(node, {"type": "Unknown", "year_founded": 2000, "country": "USA"})
         G.nodes[node].update(attrs)
     return G
 
@@ -209,7 +210,7 @@ def analyze_network(sector: str, year_start: int, year_end: int) -> dict:
         "nodeLevel": node_metrics,
     }
 
-def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "type") -> bytes:
+def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "type", grey_international: bool = False) -> bytes:
     """Render network graph as PNG image with colored nodes."""
     relationships = fetch_relationships(sector, year_start, year_end)
     G = build_graph(relationships)
@@ -238,11 +239,20 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     
     if color_by == "type":
         for node in G.nodes():
-            node_type = G.nodes[node].get("type", "Unknown")
-            color = type_colors.get(node_type, type_colors["Unknown"])
-            node_colors.append(color)
-            if node_type not in legend_entries:
-                legend_entries[node_type] = color
+            country = G.nodes[node].get("country", "USA")
+            is_international = country != "USA"
+            
+            if grey_international and is_international:
+                node_colors.append(INTERNATIONAL_GREY)
+            else:
+                node_type = G.nodes[node].get("type", "Unknown")
+                color = type_colors.get(node_type, type_colors["Unknown"])
+                node_colors.append(color)
+                if node_type not in legend_entries:
+                    legend_entries[node_type] = color
+        
+        if grey_international:
+            legend_entries["International"] = INTERNATIONAL_GREY
                 
     elif color_by == "year":
         years = [G.nodes[node].get("year_founded", 2000) for node in G.nodes()]
@@ -252,9 +262,15 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
         
         cmap = cm.get_cmap('viridis')
         for node in G.nodes():
-            year = G.nodes[node].get("year_founded", 2000)
-            normalized = (year - min_year) / year_range
-            node_colors.append(cmap(normalized))
+            country = G.nodes[node].get("country", "USA")
+            is_international = country != "USA"
+            
+            if grey_international and is_international:
+                node_colors.append(INTERNATIONAL_GREY)
+            else:
+                year = G.nodes[node].get("year_founded", 2000)
+                normalized = (year - min_year) / year_range
+                node_colors.append(cmap(normalized))
             
         sm = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(vmin=min_year, vmax=max_year))
         sm.set_array([])
@@ -266,12 +282,21 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
         cmap = cm.get_cmap('tab10')
         
         for node in G.nodes():
-            comm = node_community.get(node, 0)
-            color = cmap(comm % 10)
-            node_colors.append(color)
-            comm_label = f"Community {comm + 1}"
-            if comm_label not in legend_entries:
-                legend_entries[comm_label] = color
+            country = G.nodes[node].get("country", "USA")
+            is_international = country != "USA"
+            
+            if grey_international and is_international:
+                node_colors.append(INTERNATIONAL_GREY)
+            else:
+                comm = node_community.get(node, 0)
+                color = cmap(comm % 10)
+                node_colors.append(color)
+                comm_label = f"Community {comm + 1}"
+                if comm_label not in legend_entries:
+                    legend_entries[comm_label] = color
+        
+        if grey_international:
+            legend_entries["International"] = INTERNATIONAL_GREY
     else:
         node_colors = ["#3B82F6"] * G.number_of_nodes()
     
@@ -290,7 +315,8 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
         ax.legend(handles=legend_handles, loc='upper left', framealpha=0.9)
     
     sector_title = sector.replace("-", " ").title()
-    ax.set_title(f"{sector_title} Network ({year_start}-{year_end})", 
+    intl_suffix = " (International: Grey)" if grey_international else ""
+    ax.set_title(f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}", 
                  fontsize=14, fontweight='bold', pad=20)
     ax.axis('off')
     
@@ -405,8 +431,9 @@ def main():
         year_start = int(sys.argv[3]) if len(sys.argv) > 3 else 2018
         year_end = int(sys.argv[4]) if len(sys.argv) > 4 else 2024
         color_by = sys.argv[5] if len(sys.argv) > 5 else "type"
+        grey_international = sys.argv[6].lower() == "true" if len(sys.argv) > 6 else False
         
-        png_data = render_graph(sector, year_start, year_end, color_by)
+        png_data = render_graph(sector, year_start, year_end, color_by, grey_international)
         sys.stdout.buffer.write(png_data)
 
 if __name__ == "__main__":

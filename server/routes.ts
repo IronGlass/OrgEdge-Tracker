@@ -327,7 +327,7 @@ export async function registerRoutes(
 
   app.post("/api/network/graph", async (req, res) => {
     try {
-      const { sector, yearStart, yearEnd, colorBy } = req.body;
+      const { sector, yearStart, yearEnd, colorBy, greyInternational } = req.body;
       
       const pythonProcess = spawn("python", [
         "script/network_analysis.py",
@@ -336,6 +336,7 @@ export async function registerRoutes(
         String(yearStart || 2018),
         String(yearEnd || 2024),
         colorBy || "type",
+        greyInternational ? "true" : "false",
       ], {
         cwd: process.cwd(),
         env: process.env,
