@@ -18,32 +18,7 @@ import networkx as nx
 from networkx.algorithms import community
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
-
-mock_node_attributes = {
-    "3M": {"type": "Industry", "year_founded": 1902, "country": "USA"},
-    "MIT": {"type": "University/College", "year_founded": 1861, "country": "USA"},
-    "Google ATAP": {"type": "Industry", "year_founded": 2012, "country": "USA"},
-    "Levi Strauss": {"type": "Industry", "year_founded": 1853, "country": "USA"},
-    "DuPont": {"type": "Industry", "year_founded": 1802, "country": "USA"},
-    "Virginia Tech": {"type": "University/College", "year_founded": 1872, "country": "USA"},
-    "Intel": {"type": "Industry", "year_founded": 1968, "country": "USA"},
-    "Clothing+": {"type": "Industry", "year_founded": 2010, "country": "Finland"},
-    "Texas Instruments": {"type": "Industry", "year_founded": 1951, "country": "USA"},
-    "Adafruit": {"type": "Industry", "year_founded": 2005, "country": "USA"},
-    "Nike": {"type": "Industry", "year_founded": 1964, "country": "USA"},
-    "Oregon State University": {"type": "University/College", "year_founded": 1868, "country": "USA"},
-    "Patagonia": {"type": "Industry", "year_founded": 1973, "country": "USA"},
-    "Fair Trade USA": {"type": "Nonprofit", "year_founded": 1998, "country": "USA"},
-    "Adidas": {"type": "Industry", "year_founded": 1949, "country": "Germany"},
-    "Parley for the Oceans": {"type": "Nonprofit", "year_founded": 2012, "country": "USA"},
-    "H&M": {"type": "Industry", "year_founded": 1947, "country": "Sweden"},
-    "Ellen MacArthur Foundation": {"type": "Nonprofit", "year_founded": 2010, "country": "UK"},
-    "IFC": {"type": "Government", "year_founded": 1956, "country": "USA"},
-    "Cone Denim": {"type": "Industry", "year_founded": 1891, "country": "USA"},
-    "Repreve": {"type": "Industry", "year_founded": 2007, "country": "USA"},
-    "Bluesign": {"type": "Nonprofit", "year_founded": 2000, "country": "Switzerland"},
-    "Better Cotton Initiative": {"type": "Nonprofit", "year_founded": 2009, "country": "Switzerland"},
-}
+import psycopg2
 
 type_colors = {
     "Industry": "#3B82F6",
@@ -55,13 +30,83 @@ type_colors = {
 
 INTERNATIONAL_GREY = "#9CA3AF"
 
-def fetch_relationships(sector: str, year_start: int, year_end: int):
+def get_db_connection():
+    """Get database connection from DATABASE_URL env variable."""
+    db_url = os.environ.get("DATABASE_URL")
+    if not db_url:
+        return None
+    try:
+        return psycopg2.connect(db_url)
+    except Exception as e:
+        print(f"Database connection error: {e}", file=sys.stderr)
+        return None
+
+def fetch_organizations_from_db():
+    """Fetch organization attributes from database."""
+    conn = get_db_connection()
+    if not conn:
+        return {}
+    
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT name, type, founding_year, country 
+            FROM organizations
+        """)
+        rows = cursor.fetchall()
+        
+        orgs = {}
+        for row in rows:
+            name, org_type, year_founded, country = row
+            orgs[name] = {
+                "type": org_type or "Unknown",
+                "year_founded": year_founded or 2000,
+                "country": country or "USA",
+            }
+        return orgs
+    except Exception as e:
+        print(f"Error fetching organizations: {e}", file=sys.stderr)
+        return {}
+    finally:
+        conn.close()
+
+def fetch_relationships_from_db(sector: str, year_start: int, year_end: int):
     """Fetch relationships from database filtered by sector and year range."""
-    group_map = {
-        "e-textiles": "e-textiles",
-        "sustainable": "sustainable"
-    }
-    group = group_map.get(sector, "e-textiles")
+    conn = get_db_connection()
+    if not conn:
+        return []
+    
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT source_org, target_org, type, year, "group"
+            FROM relationships
+            WHERE "group" = %s AND year >= %s AND year <= %s
+        """, (sector, year_start, year_end))
+        rows = cursor.fetchall()
+        
+        relationships = []
+        for row in rows:
+            source, target, rel_type, year, group = row
+            relationships.append({
+                "source": source,
+                "target": target,
+                "type": rel_type,
+                "year": year,
+                "group": group,
+            })
+        return relationships
+    except Exception as e:
+        print(f"Error fetching relationships: {e}", file=sys.stderr)
+        return []
+    finally:
+        conn.close()
+
+def fetch_relationships(sector: str, year_start: int, year_end: int):
+    """Fetch relationships - tries database first, falls back to mock data."""
+    db_relationships = fetch_relationships_from_db(sector, year_start, year_end)
+    if db_relationships:
+        return db_relationships
     
     mock_relationships = [
         {"source": "3M", "target": "MIT", "type": "Research Partnership", "year": 2023, "group": "e-textiles"},
@@ -85,20 +130,55 @@ def fetch_relationships(sector: str, year_start: int, year_end: int):
     
     filtered = [
         r for r in mock_relationships
-        if r["group"] == group and year_start <= r["year"] <= year_end
+        if r["group"] == sector and year_start <= r["year"] <= year_end
     ]
     
     return filtered
 
+def get_node_attributes():
+    """Get node attributes - tries database first, falls back to mock data."""
+    db_orgs = fetch_organizations_from_db()
+    if db_orgs:
+        return db_orgs
+    
+    mock_node_attributes = {
+        "3M": {"type": "Industry", "year_founded": 1902, "country": "USA"},
+        "MIT": {"type": "University/College", "year_founded": 1861, "country": "USA"},
+        "Google ATAP": {"type": "Industry", "year_founded": 2012, "country": "USA"},
+        "Levi Strauss": {"type": "Industry", "year_founded": 1853, "country": "USA"},
+        "DuPont": {"type": "Industry", "year_founded": 1802, "country": "USA"},
+        "Virginia Tech": {"type": "University/College", "year_founded": 1872, "country": "USA"},
+        "Intel": {"type": "Industry", "year_founded": 1968, "country": "USA"},
+        "Clothing+": {"type": "Industry", "year_founded": 2010, "country": "Finland"},
+        "Texas Instruments": {"type": "Industry", "year_founded": 1951, "country": "USA"},
+        "Adafruit": {"type": "Industry", "year_founded": 2005, "country": "USA"},
+        "Nike": {"type": "Industry", "year_founded": 1964, "country": "USA"},
+        "Oregon State University": {"type": "University/College", "year_founded": 1868, "country": "USA"},
+        "Patagonia": {"type": "Industry", "year_founded": 1973, "country": "USA"},
+        "Fair Trade USA": {"type": "Nonprofit", "year_founded": 1998, "country": "USA"},
+        "Adidas": {"type": "Industry", "year_founded": 1949, "country": "Germany"},
+        "Parley for the Oceans": {"type": "Nonprofit", "year_founded": 2012, "country": "USA"},
+        "H&M": {"type": "Industry", "year_founded": 1947, "country": "Sweden"},
+        "Ellen MacArthur Foundation": {"type": "Nonprofit", "year_founded": 2010, "country": "UK"},
+        "IFC": {"type": "Government", "year_founded": 1956, "country": "USA"},
+        "Cone Denim": {"type": "Industry", "year_founded": 1891, "country": "USA"},
+        "Repreve": {"type": "Industry", "year_founded": 2007, "country": "USA"},
+        "Bluesign": {"type": "Nonprofit", "year_founded": 2000, "country": "Switzerland"},
+        "Better Cotton Initiative": {"type": "Nonprofit", "year_founded": 2009, "country": "Switzerland"},
+    }
+    return mock_node_attributes
+
 def build_graph(relationships: list) -> nx.Graph:
     """Build a NetworkX graph from relationships."""
     G = nx.Graph()
+    node_attributes = get_node_attributes()
+    
     for rel in relationships:
         G.add_edge(rel["source"], rel["target"], 
                    type=rel["type"], 
                    year=rel["year"])
     for node in G.nodes():
-        attrs = mock_node_attributes.get(node, {"type": "Unknown", "year_founded": 2000, "country": "USA"})
+        attrs = node_attributes.get(node, {"type": "Unknown", "year_founded": 2000, "country": "USA"})
         G.nodes[node].update(attrs)
     return G
 

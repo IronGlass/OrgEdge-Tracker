@@ -44,3 +44,20 @@ export const insertOrganizationSchema = createInsertSchema(organizations).omit({
 
 export type InsertOrganization = z.infer<typeof insertOrganizationSchema>;
 export type Organization = typeof organizations.$inferSelect;
+
+export const relationships = pgTable("relationships", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  sourceOrg: text("source_org").notNull(),
+  targetOrg: text("target_org").notNull(),
+  type: text("type").notNull(),
+  year: integer("year").notNull(),
+  group: text("group", { enum: ['e-textiles', 'sustainable'] }).notNull(),
+  source: text("source"),
+});
+
+export const insertRelationshipSchema = createInsertSchema(relationships).omit({
+  id: true,
+});
+
+export type InsertRelationship = z.infer<typeof insertRelationshipSchema>;
+export type Relationship = typeof relationships.$inferSelect;

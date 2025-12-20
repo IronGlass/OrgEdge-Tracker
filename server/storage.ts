@@ -1,6 +1,6 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { eq } from "drizzle-orm";
-import { type User, type InsertUser, users, type Organization, type InsertOrganization, organizations } from "@shared/schema";
+import { type User, type InsertUser, users, type Organization, type InsertOrganization, organizations, type Relationship, type InsertRelationship, relationships } from "@shared/schema";
 import pg from "pg";
 
 const { Pool } = pg;
@@ -18,6 +18,7 @@ export interface IStorage {
   
   getAllOrganizations(): Promise<Organization[]>;
   getOrganization(id: string): Promise<Organization | undefined>;
+  getOrganizationByName(name: string): Promise<Organization | undefined>;
   createOrganization(org: InsertOrganization): Promise<Organization>;
   createOrganizationsBulk(orgs: InsertOrganization[]): Promise<Organization[]>;
   updateOrganization(id: string, updates: Partial<InsertOrganization>): Promise<Organization | undefined>;
@@ -31,6 +32,12 @@ export interface IStorage {
     failed: number;
   }>;
   deleteOrganization(id: string): Promise<boolean>;
+  
+  getAllRelationships(): Promise<Relationship[]>;
+  getRelationshipsByGroup(group: string): Promise<Relationship[]>;
+  createRelationship(rel: InsertRelationship): Promise<Relationship>;
+  createRelationshipsBulk(rels: InsertRelationship[]): Promise<Relationship[]>;
+  deleteRelationshipsByGroup(group: string): Promise<number>;
 }
 
 export class DbStorage implements IStorage {
@@ -104,6 +111,35 @@ export class DbStorage implements IStorage {
   async deleteOrganization(id: string): Promise<boolean> {
     const result = await db.delete(organizations).where(eq(organizations.id, id)).returning();
     return result.length > 0;
+  }
+
+  async getOrganizationByName(name: string): Promise<Organization | undefined> {
+    const result = await db.select().from(organizations).where(eq(organizations.name, name));
+    return result[0];
+  }
+
+  async getAllRelationships(): Promise<Relationship[]> {
+    return await db.select().from(relationships);
+  }
+
+  async getRelationshipsByGroup(group: string): Promise<Relationship[]> {
+    return await db.select().from(relationships).where(eq(relationships.group, group as "e-textiles" | "sustainable"));
+  }
+
+  async createRelationship(rel: InsertRelationship): Promise<Relationship> {
+    const result = await db.insert(relationships).values(rel).returning();
+    return result[0];
+  }
+
+  async createRelationshipsBulk(rels: InsertRelationship[]): Promise<Relationship[]> {
+    if (rels.length === 0) return [];
+    const result = await db.insert(relationships).values(rels).returning();
+    return result;
+  }
+
+  async deleteRelationshipsByGroup(group: string): Promise<number> {
+    const result = await db.delete(relationships).where(eq(relationships.group, group as "e-textiles" | "sustainable")).returning();
+    return result.length;
   }
 }
 

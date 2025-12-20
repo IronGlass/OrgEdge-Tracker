@@ -1,11 +1,12 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertOrganizationSchema } from "@shared/schema";
+import { insertOrganizationSchema, insertRelationshipSchema, type InsertRelationship } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
 import { readFile } from "fs/promises";
 import { join } from "path";
 import { spawn, ChildProcess } from "child_process";
+import { z } from "zod";
 
 interface PipelineState {
   status: "idle" | "running" | "completed" | "failed";
@@ -137,6 +138,115 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error deleting organization:", error);
       res.status(500).json({ message: "Failed to delete organization" });
+    }
+  });
+
+  app.get("/api/relationships", async (_req, res) => {
+    try {
+      const relationships = await storage.getAllRelationships();
+      res.json(relationships);
+    } catch (error) {
+      console.error("Error fetching relationships:", error);
+      res.status(500).json({ message: "Failed to fetch relationships" });
+    }
+  });
+
+  app.get("/api/relationships/:group", async (req, res) => {
+    try {
+      const group = req.params.group;
+      if (group !== "e-textiles" && group !== "sustainable") {
+        return res.status(400).json({ message: "Invalid group. Must be 'e-textiles' or 'sustainable'" });
+      }
+      const relationships = await storage.getRelationshipsByGroup(group);
+      res.json(relationships);
+    } catch (error) {
+      console.error("Error fetching relationships:", error);
+      res.status(500).json({ message: "Failed to fetch relationships" });
+    }
+  });
+
+  app.post("/api/relationships/upload/:group", async (req, res) => {
+    try {
+      const group = req.params.group;
+      if (group !== "e-textiles" && group !== "sustainable") {
+        return res.status(400).json({ message: "Invalid group. Must be 'e-textiles' or 'sustainable'" });
+      }
+
+      const { data, replaceExisting } = req.body;
+      
+      if (!Array.isArray(data)) {
+        return res.status(400).json({ message: "Data must be an array of relationships" });
+      }
+
+      const allOrgs = await storage.getAllOrganizations();
+      const orgNames = new Set(allOrgs.map(org => org.name.toLowerCase()));
+
+      const validationErrors: string[] = [];
+      const validRelationships: InsertRelationship[] = [];
+      const missingOrgs: Set<string> = new Set();
+
+      for (let i = 0; i < data.length; i++) {
+        const row = data[i];
+        const sourceOrg = row.source || row.sourceOrg || row.Source || row.source_org;
+        const targetOrg = row.target || row.targetOrg || row.Target || row.target_org;
+        const type = row.type || row.Type || row.relationship_type || "Collaboration";
+        const year = parseInt(row.year || row.Year || new Date().getFullYear());
+        const source = row.source_info || row.Source_Info || row.data_source || null;
+
+        if (!sourceOrg || !targetOrg) {
+          validationErrors.push(`Row ${i + 1}: Missing source or target organization`);
+          continue;
+        }
+
+        if (!orgNames.has(sourceOrg.toLowerCase())) {
+          missingOrgs.add(sourceOrg);
+        }
+        if (!orgNames.has(targetOrg.toLowerCase())) {
+          missingOrgs.add(targetOrg);
+        }
+
+        validRelationships.push({
+          sourceOrg: sourceOrg.trim(),
+          targetOrg: targetOrg.trim(),
+          type: type.trim(),
+          year: isNaN(year) ? new Date().getFullYear() : year,
+          group: group as "e-textiles" | "sustainable",
+          source: source ? source.trim() : null,
+        });
+      }
+
+      if (replaceExisting) {
+        await storage.deleteRelationshipsByGroup(group);
+      }
+
+      const created = await storage.createRelationshipsBulk(validRelationships);
+
+      res.status(201).json({
+        message: `Imported ${created.length} relationships`,
+        count: created.length,
+        warnings: missingOrgs.size > 0 ? 
+          `${missingOrgs.size} organization(s) not found in database: ${Array.from(missingOrgs).slice(0, 5).join(", ")}${missingOrgs.size > 5 ? "..." : ""}` : 
+          null,
+        errors: validationErrors.length > 0 ? validationErrors.slice(0, 5) : null,
+        missingOrganizations: Array.from(missingOrgs),
+      });
+    } catch (error) {
+      console.error("Error uploading relationships:", error);
+      res.status(500).json({ message: "Failed to upload relationships" });
+    }
+  });
+
+  app.delete("/api/relationships/:group", async (req, res) => {
+    try {
+      const group = req.params.group;
+      if (group !== "e-textiles" && group !== "sustainable") {
+        return res.status(400).json({ message: "Invalid group. Must be 'e-textiles' or 'sustainable'" });
+      }
+      const deleted = await storage.deleteRelationshipsByGroup(group);
+      res.json({ message: `Deleted ${deleted} relationships`, count: deleted });
+    } catch (error) {
+      console.error("Error deleting relationships:", error);
+      res.status(500).json({ message: "Failed to delete relationships" });
     }
   });
 
