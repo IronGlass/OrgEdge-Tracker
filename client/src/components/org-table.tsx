@@ -518,6 +518,15 @@ export function OrgTable({ data, onDelete }: OrgTableProps) {
                     >
                       Processing
                     </DropdownMenuItem>
+                    <DropdownMenuItem 
+                      onClick={() => {
+                        setStatusFilter("Removal");
+                        table.getColumn("status")?.setFilterValue("removal");
+                      }}
+                      data-testid="filter-status-removal"
+                    >
+                      Removal
+                    </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
         </div>
