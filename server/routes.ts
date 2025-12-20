@@ -114,6 +114,101 @@ export async function registerRoutes(
     }
   });
 
+  function normalizeOrgName(name: string): string {
+    return name.toLowerCase().trim();
+  }
+
+  app.post("/api/organizations/upload/preview", async (req, res) => {
+    try {
+      const { names } = req.body;
+      
+      if (!Array.isArray(names)) {
+        return res.status(400).json({ message: "Names must be an array" });
+      }
+
+      const existingOrgs = await storage.getAllOrganizations();
+      const existingNames = new Set(existingOrgs.map(org => normalizeOrgName(org.name)));
+      const uploadNames = new Set(names.map((n: string) => normalizeOrgName(n)));
+
+      const newOrgs: string[] = [];
+      const duplicates: string[] = [];
+      const seenNormalized = new Set<string>();
+
+      for (const name of names) {
+        const normalized = normalizeOrgName(name);
+        if (seenNormalized.has(normalized)) {
+          continue;
+        }
+        seenNormalized.add(normalized);
+        
+        if (existingNames.has(normalized)) {
+          duplicates.push(name.trim());
+        } else {
+          newOrgs.push(name.trim());
+        }
+      }
+
+      const notInUpload: string[] = [];
+      for (const org of existingOrgs) {
+        if (!uploadNames.has(normalizeOrgName(org.name))) {
+          notInUpload.push(org.name);
+        }
+      }
+
+      res.json({
+        newOrgs,
+        duplicates,
+        notInUpload,
+        totalInFile: names.length,
+        totalInDatabase: existingOrgs.length,
+      });
+    } catch (error) {
+      console.error("Error previewing upload:", error);
+      res.status(500).json({ message: "Failed to preview upload" });
+    }
+  });
+
+  app.post("/api/organizations/upload", async (req, res) => {
+    try {
+      const { names } = req.body;
+      
+      if (!Array.isArray(names)) {
+        return res.status(400).json({ message: "Names must be an array" });
+      }
+
+      const existingOrgs = await storage.getAllOrganizations();
+      const existingNames = new Set(existingOrgs.map(org => normalizeOrgName(org.name)));
+      
+      const seenNormalized = new Set<string>();
+      const newOrgs: { name: string; status: "pending"; confidenceScore: number; source: "Manual" }[] = [];
+      
+      for (const name of names) {
+        const normalized = normalizeOrgName(name);
+        if (seenNormalized.has(normalized) || existingNames.has(normalized)) {
+          continue;
+        }
+        seenNormalized.add(normalized);
+        newOrgs.push({
+          name: name.trim(),
+          status: "pending" as const,
+          confidenceScore: 0,
+          source: "Manual" as const,
+        });
+      }
+
+      const created = await storage.createOrganizationsBulk(newOrgs);
+      
+      res.status(201).json({
+        message: `Added ${created.length} new organizations`,
+        added: created.length,
+        skipped: names.length - created.length,
+      });
+    } catch (error) {
+      console.error("Error uploading organizations:", error);
+      res.status(500).json({ message: "Failed to upload organizations" });
+    }
+  });
+
   app.patch("/api/organizations/:id", async (req, res) => {
     try {
       const updates = req.body;

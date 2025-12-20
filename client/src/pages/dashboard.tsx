@@ -38,7 +38,27 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { fetchOrganizations, fetchOrganizationStats, bulkImportOrganizations, deleteOrganization, getPipelineStatus } from "@/lib/api";
+import { fetchOrganizations, fetchOrganizationStats, bulkImportOrganizations, deleteOrganization, getPipelineStatus, createOrganization, previewOrganizationUpload, smartUploadOrganizations, type SmartUploadPreview } from "@/lib/api";
+import { Loader2, Plus, AlertTriangle as AlertTriangleIcon, CheckCircle, XCircle } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import * as XLSX from "xlsx";
+
+function parseCSV(text: string): string[] {
+  const lines = text.trim().split('\n');
+  return lines.map(line => line.trim().replace(/^["']|["']$/g, '')).filter(line => line && line !== "Organization Name" && line !== "name" && line !== "Name");
+}
+
+function parseExcel(buffer: ArrayBuffer): string[] {
+  const workbook = XLSX.read(buffer, { type: 'array' });
+  const firstSheetName = workbook.SheetNames[0];
+  const worksheet = workbook.Sheets[firstSheetName];
+  const data = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet);
+  return data.map(row => {
+    const name = row.name || row.Name || row["Organization Name"] || Object.values(row)[0];
+    return String(name || "").trim();
+  }).filter(n => n);
+}
 
 export default function Dashboard() {
   const { toast } = useToast();
@@ -46,6 +66,19 @@ export default function Dashboard() {
   const [open, setOpen] = React.useState(false);
   const [engine, setEngine] = React.useState("python");
   const [searchProvider, setSearchProvider] = React.useState("serp");
+  
+  const [addOrgOpen, setAddOrgOpen] = React.useState(false);
+  const [newOrgName, setNewOrgName] = React.useState("");
+  const [newOrgType, setNewOrgType] = React.useState<string>("");
+  const [newOrgCountry, setNewOrgCountry] = React.useState("");
+  const [isAddingOrg, setIsAddingOrg] = React.useState(false);
+
+  const [uploadOpen, setUploadOpen] = React.useState(false);
+  const [uploadPreview, setUploadPreview] = React.useState<SmartUploadPreview | null>(null);
+  const [isPreviewLoading, setIsPreviewLoading] = React.useState(false);
+  const [uploadNames, setUploadNames] = React.useState<string[]>([]);
+  const [isUploading, setIsUploading] = React.useState(false);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   const { data: organizations = [], isLoading: isLoadingOrgs } = useQuery({
     queryKey: ["organizations"],
@@ -112,26 +145,303 @@ export default function Dashboard() {
     deleteMutation.mutate(id);
   };
 
+  const handleAddOrg = async () => {
+    if (!newOrgName.trim()) {
+      toast({
+        title: "Error",
+        description: "Organization name is required",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    setIsAddingOrg(true);
+    try {
+      await createOrganization({
+        name: newOrgName.trim(),
+        type: newOrgType as "Industry" | "University/College" | "Nonprofit" | "Government" | undefined,
+        country: newOrgCountry || undefined,
+        status: "pending",
+        confidenceScore: 0,
+        source: "Manual",
+      });
+      queryClient.invalidateQueries({ queryKey: ["organizations"] });
+      queryClient.invalidateQueries({ queryKey: ["stats"] });
+      toast({
+        title: "Organization Added",
+        description: `${newOrgName} has been added successfully.`,
+      });
+      setAddOrgOpen(false);
+      setNewOrgName("");
+      setNewOrgType("");
+      setNewOrgCountry("");
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to add organization",
+        variant: "destructive",
+      });
+    } finally {
+      setIsAddingOrg(false);
+    }
+  };
+
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsPreviewLoading(true);
+    setUploadOpen(true);
+    setUploadPreview(null);
+
+    try {
+      let names: string[];
+      
+      if (file.name.endsWith('.csv') || file.name.endsWith('.txt')) {
+        const text = await file.text();
+        names = parseCSV(text);
+      } else if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls')) {
+        const buffer = await file.arrayBuffer();
+        names = parseExcel(buffer);
+      } else {
+        throw new Error("Unsupported file format. Please use CSV, TXT, or Excel.");
+      }
+
+      if (names.length === 0) {
+        throw new Error("No organization names found in file");
+      }
+
+      setUploadNames(names);
+      const preview = await previewOrganizationUpload(names);
+      setUploadPreview(preview);
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to process file",
+        variant: "destructive",
+      });
+      setUploadOpen(false);
+    } finally {
+      setIsPreviewLoading(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
+  };
+
+  const handleConfirmUpload = async () => {
+    setIsUploading(true);
+    try {
+      const result = await smartUploadOrganizations(uploadNames);
+      queryClient.invalidateQueries({ queryKey: ["organizations"] });
+      queryClient.invalidateQueries({ queryKey: ["stats"] });
+      toast({
+        title: "Upload Complete",
+        description: `Added ${result.added} new organizations. ${result.skipped} duplicates skipped.`,
+      });
+      setUploadOpen(false);
+      setUploadPreview(null);
+      setUploadNames([]);
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to upload organizations",
+        variant: "destructive",
+      });
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
   return (
     <div className="p-6 space-y-6">
+        <input
+          type="file"
+          ref={fileInputRef}
+          className="hidden"
+          accept=".csv,.txt,.xlsx,.xls"
+          onChange={handleFileSelect}
+        />
         
         {/* Header Section */}
         <div className="flex items-end justify-between">
             <div>
-                <h2 className="text-3xl font-light tracking-tight text-foreground">Project: Global Supply Chain 2025</h2>
-                <p className="text-muted-foreground mt-2">Imported list of 2,400 organizations from "Organization_List.txt"</p>
+                <h2 className="text-3xl font-light tracking-tight text-foreground">Organizations</h2>
+                <p className="text-muted-foreground mt-2">
+                  {stats?.total ? `Managing ${stats.total} organizations` : 'Upload a file or add organizations manually'}
+                </p>
             </div>
             <div className="flex items-center gap-3">
+                <Dialog open={addOrgOpen} onOpenChange={setAddOrgOpen}>
+                  <DialogTrigger asChild>
+                    <Button variant="outline" className="gap-2" data-testid="button-add-org">
+                      <Plus className="w-4 h-4" />
+                      Add Organization
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="sm:max-w-[450px]">
+                    <DialogHeader>
+                      <DialogTitle>Add New Organization</DialogTitle>
+                      <DialogDescription>
+                        Add a single organization to your database.
+                      </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-4 py-4">
+                      <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="org-name" className="text-right">Name</Label>
+                        <Input
+                          id="org-name"
+                          value={newOrgName}
+                          onChange={(e) => setNewOrgName(e.target.value)}
+                          placeholder="e.g., Nike Inc."
+                          className="col-span-3"
+                          data-testid="input-org-name"
+                        />
+                      </div>
+                      <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="org-type" className="text-right">Type</Label>
+                        <Select value={newOrgType} onValueChange={setNewOrgType}>
+                          <SelectTrigger className="col-span-3" data-testid="select-org-type">
+                            <SelectValue placeholder="Select type (optional)" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Industry">Industry</SelectItem>
+                            <SelectItem value="University/College">University/College</SelectItem>
+                            <SelectItem value="Nonprofit">Nonprofit</SelectItem>
+                            <SelectItem value="Government">Government</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="org-country" className="text-right">Country</Label>
+                        <Input
+                          id="org-country"
+                          value={newOrgCountry}
+                          onChange={(e) => setNewOrgCountry(e.target.value)}
+                          placeholder="e.g., USA (optional)"
+                          className="col-span-3"
+                          data-testid="input-org-country"
+                        />
+                      </div>
+                    </div>
+                    <DialogFooter>
+                      <Button variant="outline" onClick={() => setAddOrgOpen(false)}>Cancel</Button>
+                      <Button onClick={handleAddOrg} disabled={isAddingOrg} className="gap-2">
+                        {isAddingOrg && <Loader2 className="w-4 h-4 animate-spin" />}
+                        Add Organization
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
+
                 <Button 
                   variant="outline" 
                   className="gap-2"
-                  onClick={handleImport}
-                  disabled={importMutation.isPending || (stats && stats.total > 0)}
-                  data-testid="button-import"
+                  onClick={() => fileInputRef.current?.click()}
+                  data-testid="button-upload-orgs"
                 >
                     <Upload className="w-4 h-4" />
-                    {importMutation.isPending ? "Importing..." : "Import 2,400 Orgs"}
+                    Upload Organizations
                 </Button>
+
+                <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
+                  <DialogContent className="sm:max-w-[600px]">
+                    <DialogHeader>
+                      <DialogTitle>Upload Organizations</DialogTitle>
+                      <DialogDescription>
+                        Review the organizations before importing.
+                      </DialogDescription>
+                    </DialogHeader>
+                    
+                    {isPreviewLoading ? (
+                      <div className="flex items-center justify-center py-8">
+                        <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+                      </div>
+                    ) : uploadPreview && (
+                      <div className="space-y-4 py-4">
+                        <div className="grid grid-cols-3 gap-4">
+                          <Card>
+                            <CardHeader className="pb-2">
+                              <CardTitle className="text-sm flex items-center gap-2">
+                                <CheckCircle className="w-4 h-4 text-green-500" />
+                                New
+                              </CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                              <div className="text-2xl font-bold text-green-600">{uploadPreview.newOrgs.length}</div>
+                              <p className="text-xs text-muted-foreground">Will be added</p>
+                            </CardContent>
+                          </Card>
+                          <Card>
+                            <CardHeader className="pb-2">
+                              <CardTitle className="text-sm flex items-center gap-2">
+                                <XCircle className="w-4 h-4 text-gray-400" />
+                                Duplicates
+                              </CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                              <div className="text-2xl font-bold text-gray-500">{uploadPreview.duplicates.length}</div>
+                              <p className="text-xs text-muted-foreground">Already exist</p>
+                            </CardContent>
+                          </Card>
+                          <Card>
+                            <CardHeader className="pb-2">
+                              <CardTitle className="text-sm flex items-center gap-2">
+                                <AlertTriangleIcon className="w-4 h-4 text-amber-500" />
+                                Not in File
+                              </CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                              <div className="text-2xl font-bold text-amber-600">{uploadPreview.notInUpload.length}</div>
+                              <p className="text-xs text-muted-foreground">Review for removal</p>
+                            </CardContent>
+                          </Card>
+                        </div>
+
+                        {uploadPreview.newOrgs.length > 0 && (
+                          <div className="space-y-2">
+                            <Label className="text-sm font-medium">New organizations to add ({uploadPreview.newOrgs.length}):</Label>
+                            <ScrollArea className="h-24 border rounded-md p-2">
+                              <div className="text-sm text-muted-foreground">
+                                {uploadPreview.newOrgs.slice(0, 50).join(", ")}
+                                {uploadPreview.newOrgs.length > 50 && `... and ${uploadPreview.newOrgs.length - 50} more`}
+                              </div>
+                            </ScrollArea>
+                          </div>
+                        )}
+
+                        {uploadPreview.notInUpload.length > 0 && (
+                          <Alert variant="default" className="border-amber-200 bg-amber-50">
+                            <AlertTriangleIcon className="h-4 w-4 text-amber-600" />
+                            <AlertTitle className="text-amber-800">Organizations for Review</AlertTitle>
+                            <AlertDescription className="text-amber-700">
+                              <p className="mb-2">These {uploadPreview.notInUpload.length} organizations are in your database but not in the uploaded file:</p>
+                              <ScrollArea className="h-20 border rounded bg-white p-2">
+                                <div className="text-sm">
+                                  {uploadPreview.notInUpload.slice(0, 30).join(", ")}
+                                  {uploadPreview.notInUpload.length > 30 && `... and ${uploadPreview.notInUpload.length - 30} more`}
+                                </div>
+                              </ScrollArea>
+                              <p className="text-xs mt-2">You may want to remove these manually if they're no longer needed.</p>
+                            </AlertDescription>
+                          </Alert>
+                        )}
+                      </div>
+                    )}
+
+                    <DialogFooter>
+                      <Button variant="outline" onClick={() => setUploadOpen(false)}>Cancel</Button>
+                      <Button 
+                        onClick={handleConfirmUpload} 
+                        disabled={isUploading || !uploadPreview || uploadPreview.newOrgs.length === 0}
+                        className="gap-2"
+                      >
+                        {isUploading && <Loader2 className="w-4 h-4 animate-spin" />}
+                        Add {uploadPreview?.newOrgs.length || 0} Organizations
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
                 <Dialog open={open} onOpenChange={setOpen}>
                   <DialogTrigger asChild>
                     <Button variant="outline" className="gap-2" data-testid="button-configure">

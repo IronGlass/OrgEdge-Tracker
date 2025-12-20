@@ -115,3 +115,39 @@ export async function deleteOrganization(id: string): Promise<{ message: string 
   }
   return response.json();
 }
+
+export interface SmartUploadPreview {
+  newOrgs: string[];
+  duplicates: string[];
+  notInUpload: string[];
+  totalInFile: number;
+  totalInDatabase: number;
+}
+
+export async function previewOrganizationUpload(names: string[]): Promise<SmartUploadPreview> {
+  const response = await fetch("/api/organizations/upload/preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ names }),
+  });
+  if (!response.ok) {
+    throw new Error("Failed to preview upload");
+  }
+  return response.json();
+}
+
+export async function smartUploadOrganizations(names: string[]): Promise<{ 
+  message: string; 
+  added: number;
+  skipped: number;
+}> {
+  const response = await fetch("/api/organizations/upload", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ names }),
+  });
+  if (!response.ok) {
+    throw new Error("Failed to upload organizations");
+  }
+  return response.json();
+}
