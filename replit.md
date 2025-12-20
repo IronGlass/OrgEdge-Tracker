@@ -43,7 +43,7 @@ Organization statuses track pipeline progress: pending → enriching → verifie
 client/           # React frontend
   src/
     components/   # UI components including org-table, pipeline-status
-    pages/        # Route components (dashboard, not-found)
+    pages/        # Route components (dashboard, relationships, networks, not-found)
     lib/          # API client, query client, utilities
     hooks/        # Custom React hooks
 server/           # Express backend
@@ -52,7 +52,25 @@ server/           # Express backend
   storage.ts      # Database access layer
 shared/           # Shared TypeScript code
   schema.ts       # Drizzle schema and Zod validators
+script/           # Python scripts
+  network_analysis.py  # NetworkX-based network metrics computation
+  pipeline/       # Data enrichment pipeline scripts
 ```
+
+### Network Analysis Feature
+The Networks page (`/networks`) provides social network analysis capabilities:
+- **Sector Selection**: E-Textiles or Sustainable Textiles groups
+- **Time Filtering**: Year range filter for relationship edges
+- **Network-Level Metrics**: Density, Centralization, Modularity, Communities, Components
+- **Node-Level Metrics**: Degree Centrality, Closeness Centrality, Betweenness Centrality
+- **Visualization Options**: Color nodes by type/year/community, Size nodes by centrality
+- **Export**: Download metrics to Excel spreadsheet
+
+The analysis uses NetworkX Python library called via API endpoints:
+- `POST /api/network/analyze` - Compute network metrics
+- `POST /api/network/export` - Export metrics to Excel
+
+**Note**: Currently uses sample data for demonstration. Once relationship file upload is implemented, the analysis will use actual uploaded edge list data.
 
 ## External Dependencies
 

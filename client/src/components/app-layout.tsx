@@ -7,6 +7,7 @@ import {
   Network, 
   ChevronLeft,
   ChevronRight,
+  Share2,
 } from "lucide-react";
 
 interface AppLayoutProps {
@@ -16,6 +17,7 @@ interface AppLayoutProps {
 const navItems = [
   { href: "/", label: "Organizations", icon: Building2 },
   { href: "/relationships", label: "Relationships", icon: Network },
+  { href: "/networks", label: "Networks", icon: Share2 },
 ];
 
 export function AppLayout({ children }: AppLayoutProps) {

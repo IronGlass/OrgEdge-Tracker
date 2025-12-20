@@ -274,5 +274,114 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/network/analyze", async (req, res) => {
+    try {
+      const { sector, yearStart, yearEnd } = req.body;
+      
+      const pythonProcess = spawn("python", [
+        "script/network_analysis.py",
+        "analyze",
+        sector || "e-textiles",
+        String(yearStart || 2018),
+        String(yearEnd || 2024),
+      ], {
+        cwd: process.cwd(),
+        env: process.env,
+      });
+
+      let output = "";
+      let errorOutput = "";
+
+      pythonProcess.stdout.on("data", (data) => {
+        output += data.toString();
+      });
+
+      pythonProcess.stderr.on("data", (data) => {
+        errorOutput += data.toString();
+      });
+
+      pythonProcess.on("close", (code) => {
+        if (code === 0) {
+          try {
+            const result = JSON.parse(output);
+            res.json(result);
+          } catch (e) {
+            console.error("Failed to parse network analysis output:", output);
+            res.status(500).json({ message: "Failed to parse analysis results" });
+          }
+        } else {
+          console.error("Network analysis failed:", errorOutput);
+          res.status(500).json({ message: "Network analysis failed" });
+        }
+      });
+
+      pythonProcess.on("error", (err) => {
+        console.error("Network analysis error:", err);
+        res.status(500).json({ message: "Failed to run network analysis" });
+      });
+    } catch (error) {
+      console.error("Error in network analysis:", error);
+      res.status(500).json({ message: "Failed to analyze network" });
+    }
+  });
+
+  app.post("/api/network/export", async (req, res) => {
+    try {
+      const { sector, yearStart, yearEnd, metrics } = req.body;
+      
+      const pythonProcess = spawn("python", [
+        "-c",
+        `
+import sys
+sys.path.insert(0, '.')
+from script.network_analysis import export_to_excel
+import json
+
+metrics = json.loads('''${JSON.stringify(metrics)}''')
+sector = "${sector || 'e-textiles'}"
+year_start = ${yearStart || 2018}
+year_end = ${yearEnd || 2024}
+
+excel_data = export_to_excel(metrics, sector, year_start, year_end)
+sys.stdout.buffer.write(excel_data)
+        `,
+      ], {
+        cwd: process.cwd(),
+        env: process.env,
+      });
+
+      const chunks: Buffer[] = [];
+      let errorOutput = "";
+
+      pythonProcess.stdout.on("data", (data) => {
+        chunks.push(Buffer.from(data));
+      });
+
+      pythonProcess.stderr.on("data", (data) => {
+        errorOutput += data.toString();
+      });
+
+      pythonProcess.on("close", (code) => {
+        if (code === 0 && chunks.length > 0) {
+          const buffer = Buffer.concat(chunks);
+          res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+          res.setHeader("Content-Disposition", `attachment; filename="network_metrics_${sector}_${yearStart}-${yearEnd}.xlsx"`);
+          res.send(buffer);
+        } else {
+          console.error("Excel export failed:", errorOutput);
+          res.status(500).json({ message: "Failed to export to Excel" });
+        }
+      });
+
+      pythonProcess.on("error", (err) => {
+        console.error("Excel export error:", err);
+        res.status(500).json({ message: "Failed to export to Excel" });
+      });
+    } catch (error) {
+      console.error("Error in Excel export:", error);
+      res.status(500).json({ message: "Failed to export to Excel" });
+    }
+  });
+
   return httpServer;
 }

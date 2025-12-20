@@ -1,0 +1,482 @@
+import * as React from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Share2,
+  Download,
+  Play,
+  Loader2,
+  BarChart3,
+  Users,
+  GitBranch,
+  Target,
+  Cpu,
+  Leaf,
+  Palette,
+} from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+
+interface NetworkMetrics {
+  networkLevel: {
+    density: number;
+    centralization: number;
+    modularity: number;
+    numCommunities: number;
+    numComponents: number;
+    numNodes: number;
+    numEdges: number;
+  };
+  nodeLevel: Array<{
+    node: string;
+    degreeCentrality: number;
+    closenessCentrality: number;
+    betweennessCentrality: number;
+    community: number;
+  }>;
+}
+
+type SectorType = "e-textiles" | "sustainable";
+
+const colorByOptions = [
+  { value: "type", label: "Organization Type" },
+  { value: "year", label: "Year Founded" },
+  { value: "community", label: "Community" },
+];
+
+const sizeByOptions = [
+  { value: "degree", label: "Degree Centrality" },
+  { value: "betweenness", label: "Betweenness Centrality" },
+  { value: "employees", label: "Employee Count" },
+];
+
+export default function Networks() {
+  const { toast } = useToast();
+  const [sector, setSector] = React.useState<SectorType>("e-textiles");
+  const [yearStart, setYearStart] = React.useState("2018");
+  const [yearEnd, setYearEnd] = React.useState("2024");
+  const [colorBy, setColorBy] = React.useState("type");
+  const [sizeBy, setSizeBy] = React.useState("degree");
+  const [isAnalyzing, setIsAnalyzing] = React.useState(false);
+  const [metrics, setMetrics] = React.useState<NetworkMetrics | null>(null);
+
+  const handleAnalyze = async () => {
+    setIsAnalyzing(true);
+    try {
+      const response = await fetch("/api/network/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sector,
+          yearStart: parseInt(yearStart),
+          yearEnd: parseInt(yearEnd),
+        }),
+      });
+      
+      if (!response.ok) {
+        throw new Error("Failed to analyze network");
+      }
+      
+      const data = await response.json();
+      setMetrics(data);
+      toast({
+        title: "Analysis Complete",
+        description: `Analyzed ${data.networkLevel.numNodes} nodes and ${data.networkLevel.numEdges} edges.`,
+      });
+    } catch (error) {
+      toast({
+        title: "Analysis Failed",
+        description: "Could not analyze the network. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const handleExportExcel = async () => {
+    if (!metrics) {
+      toast({
+        title: "No Data",
+        description: "Please run an analysis first before exporting.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      const response = await fetch("/api/network/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sector,
+          yearStart: parseInt(yearStart),
+          yearEnd: parseInt(yearEnd),
+          metrics,
+        }),
+      });
+      
+      if (!response.ok) {
+        throw new Error("Failed to export");
+      }
+      
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `network_metrics_${sector}_${yearStart}-${yearEnd}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      a.remove();
+      
+      toast({
+        title: "Export Complete",
+        description: "Network metrics exported to Excel.",
+      });
+    } catch (error) {
+      toast({
+        title: "Export Failed",
+        description: "Could not export the data. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  return (
+    <div className="p-6 space-y-6">
+      <div className="flex items-end justify-between">
+        <div>
+          <h2 className="text-3xl font-light tracking-tight text-foreground">Network Analysis</h2>
+          <p className="text-muted-foreground mt-2">
+            Analyze organizational networks using NetworkX metrics and visualizations
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <Button
+            variant="outline"
+            className="gap-2"
+            onClick={handleExportExcel}
+            disabled={!metrics}
+            data-testid="button-export-excel"
+          >
+            <Download className="w-4 h-4" />
+            Export to Excel
+          </Button>
+          <Button
+            className="gap-2"
+            onClick={handleAnalyze}
+            disabled={isAnalyzing}
+            data-testid="button-analyze-network"
+          >
+            {isAnalyzing ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Play className="w-4 h-4" />
+            )}
+            {isAnalyzing ? "Analyzing..." : "Run Analysis"}
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-12 gap-6">
+        <div className="col-span-3 space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Share2 className="w-4 h-4" />
+                Analysis Filters
+              </CardTitle>
+              <CardDescription>Configure network parameters</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="sector">Sector</Label>
+                <Select value={sector} onValueChange={(v) => setSector(v as SectorType)}>
+                  <SelectTrigger id="sector" data-testid="select-sector">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="e-textiles">
+                      <div className="flex items-center gap-2">
+                        <Cpu className="w-4 h-4" />
+                        E-Textiles
+                      </div>
+                    </SelectItem>
+                    <SelectItem value="sustainable">
+                      <div className="flex items-center gap-2">
+                        <Leaf className="w-4 h-4" />
+                        Sustainable Textiles
+                      </div>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Time Range</Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="number"
+                    placeholder="Start"
+                    value={yearStart}
+                    onChange={(e) => setYearStart(e.target.value)}
+                    className="w-full"
+                    data-testid="input-year-start"
+                  />
+                  <span className="text-muted-foreground">to</span>
+                  <Input
+                    type="number"
+                    placeholder="End"
+                    value={yearEnd}
+                    onChange={(e) => setYearEnd(e.target.value)}
+                    className="w-full"
+                    data-testid="input-year-end"
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Palette className="w-4 h-4" />
+                Visualization Options
+              </CardTitle>
+              <CardDescription>Customize node appearance</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="color-by">Color Nodes By</Label>
+                <Select value={colorBy} onValueChange={setColorBy}>
+                  <SelectTrigger id="color-by" data-testid="select-color-by">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {colorByOptions.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="size-by">Size Nodes By</Label>
+                <Select value={sizeBy} onValueChange={setSizeBy}>
+                  <SelectTrigger id="size-by" data-testid="select-size-by">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {sizeByOptions.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="col-span-9 space-y-6">
+          <div className="grid grid-cols-4 gap-4">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Network Density</CardTitle>
+                <BarChart3 className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold" data-testid="metric-density">
+                  {metrics ? metrics.networkLevel.density.toFixed(4) : "—"}
+                </div>
+                <p className="text-xs text-muted-foreground">Proportion of actual to possible edges</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Centralization</CardTitle>
+                <Target className="h-4 w-4 text-blue-500" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold" data-testid="metric-centralization">
+                  {metrics ? metrics.networkLevel.centralization.toFixed(4) : "—"}
+                </div>
+                <p className="text-xs text-muted-foreground">Degree centralization score</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Communities</CardTitle>
+                <Users className="h-4 w-4 text-violet-500" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold" data-testid="metric-communities">
+                  {metrics ? metrics.networkLevel.numCommunities : "—"}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Modularity: {metrics ? metrics.networkLevel.modularity.toFixed(3) : "—"}
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Components</CardTitle>
+                <GitBranch className="h-4 w-4 text-amber-500" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold" data-testid="metric-components">
+                  {metrics ? metrics.networkLevel.numComponents : "—"}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {metrics ? `${metrics.networkLevel.numNodes} nodes, ${metrics.networkLevel.numEdges} edges` : "Disconnected subgraphs"}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Tabs defaultValue="node-metrics" className="w-full">
+            <TabsList>
+              <TabsTrigger value="node-metrics" data-testid="tab-node-metrics">Node-Level Metrics</TabsTrigger>
+              <TabsTrigger value="summary" data-testid="tab-summary">Summary Statistics</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="node-metrics" className="mt-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Node Centrality Metrics</CardTitle>
+                  <CardDescription>
+                    Individual node importance measures across the network
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="rounded-md border">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Organization</TableHead>
+                          <TableHead className="text-right">Degree Centrality</TableHead>
+                          <TableHead className="text-right">Closeness Centrality</TableHead>
+                          <TableHead className="text-right">Betweenness Centrality</TableHead>
+                          <TableHead className="text-right">Community</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {!metrics ? (
+                          <TableRow>
+                            <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+                              Run an analysis to see node-level metrics
+                            </TableCell>
+                          </TableRow>
+                        ) : metrics.nodeLevel.length === 0 ? (
+                          <TableRow>
+                            <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+                              No nodes found for the selected criteria
+                            </TableCell>
+                          </TableRow>
+                        ) : (
+                          metrics.nodeLevel.map((node, idx) => (
+                            <TableRow key={idx} data-testid={`row-node-${idx}`}>
+                              <TableCell className="font-medium">{node.node}</TableCell>
+                              <TableCell className="text-right">{node.degreeCentrality.toFixed(4)}</TableCell>
+                              <TableCell className="text-right">{node.closenessCentrality.toFixed(4)}</TableCell>
+                              <TableCell className="text-right">{node.betweennessCentrality.toFixed(4)}</TableCell>
+                              <TableCell className="text-right">
+                                <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-secondary">
+                                  {node.community}
+                                </span>
+                              </TableCell>
+                            </TableRow>
+                          ))
+                        )}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="summary" className="mt-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Network Summary</CardTitle>
+                  <CardDescription>
+                    Overview of the analyzed network structure
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {!metrics ? (
+                    <p className="text-muted-foreground text-center py-8">
+                      Run an analysis to see summary statistics
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-6">
+                      <div className="space-y-4">
+                        <h4 className="font-medium">Network Structure</h4>
+                        <dl className="space-y-2 text-sm">
+                          <div className="flex justify-between">
+                            <dt className="text-muted-foreground">Total Nodes</dt>
+                            <dd className="font-medium">{metrics.networkLevel.numNodes}</dd>
+                          </div>
+                          <div className="flex justify-between">
+                            <dt className="text-muted-foreground">Total Edges</dt>
+                            <dd className="font-medium">{metrics.networkLevel.numEdges}</dd>
+                          </div>
+                          <div className="flex justify-between">
+                            <dt className="text-muted-foreground">Network Density</dt>
+                            <dd className="font-medium">{metrics.networkLevel.density.toFixed(4)}</dd>
+                          </div>
+                          <div className="flex justify-between">
+                            <dt className="text-muted-foreground">Connected Components</dt>
+                            <dd className="font-medium">{metrics.networkLevel.numComponents}</dd>
+                          </div>
+                        </dl>
+                      </div>
+                      <div className="space-y-4">
+                        <h4 className="font-medium">Community Detection</h4>
+                        <dl className="space-y-2 text-sm">
+                          <div className="flex justify-between">
+                            <dt className="text-muted-foreground">Number of Communities</dt>
+                            <dd className="font-medium">{metrics.networkLevel.numCommunities}</dd>
+                          </div>
+                          <div className="flex justify-between">
+                            <dt className="text-muted-foreground">Modularity Score</dt>
+                            <dd className="font-medium">{metrics.networkLevel.modularity.toFixed(4)}</dd>
+                          </div>
+                          <div className="flex justify-between">
+                            <dt className="text-muted-foreground">Centralization</dt>
+                            <dd className="font-medium">{metrics.networkLevel.centralization.toFixed(4)}</dd>
+                          </div>
+                        </dl>
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+          </Tabs>
+        </div>
+      </div>
+    </div>
+  );
+}
