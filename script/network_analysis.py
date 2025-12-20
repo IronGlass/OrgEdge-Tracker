@@ -21,11 +21,11 @@ from openpyxl.styles import Font, PatternFill, Alignment
 import psycopg2
 
 type_colors = {
-    "Industry": "#3B82F6",
-    "University/College": "#10B981",
-    "Nonprofit": "#8B5CF6",
-    "Government": "#EF4444",
-    "Unknown": "#6B7280",
+    "Industry": "#56b3e9",
+    "University/College": "#cc79a7",
+    "Nonprofit": "#f0e442",
+    "Government": "#d55e00",
+    "Unknown": "#009e74",
 }
 
 INTERNATIONAL_GREY = "#9CA3AF"
