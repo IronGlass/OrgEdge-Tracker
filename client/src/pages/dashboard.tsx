@@ -143,8 +143,8 @@ export default function Dashboard() {
     },
   });
 
-  const handleDelete = (id: string) => {
-    deleteMutation.mutate(id);
+  const handleDelete = async (id: string) => {
+    await deleteMutation.mutateAsync(id);
   };
 
   const handleAddOrg = async () => {

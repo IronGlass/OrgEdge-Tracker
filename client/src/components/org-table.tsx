@@ -334,7 +334,7 @@ const createActionsColumn = (onDelete?: (id: string) => void, onEdit?: (org: Org
 
 interface OrgTableProps {
   data: Organization[];
-  onDelete?: (id: string) => void;
+  onDelete?: (id: string) => void | Promise<void>;
 }
 
 interface EditFormData {
@@ -355,6 +355,7 @@ export function OrgTable({ data, onDelete }: OrgTableProps) {
   const [rowSelection, setRowSelection] = React.useState({});
   const [statusFilter, setStatusFilter] = React.useState<string | null>(null);
   const [editingOrg, setEditingOrg] = React.useState<Organization | null>(null);
+  const [isDeletingSelected, setIsDeletingSelected] = React.useState(false);
   const [editForm, setEditForm] = React.useState<EditFormData>({
     country: "",
     state: "",
@@ -536,6 +537,43 @@ export function OrgTable({ data, onDelete }: OrgTableProps) {
                 {table.getFilteredSelectedRowModel().rows.length} of{" "}
                 {table.getFilteredRowModel().rows.length} row(s) selected.
             </div>
+            {table.getFilteredSelectedRowModel().rows.length > 0 && onDelete && (
+              <Button
+                variant="destructive"
+                size="sm"
+                className="gap-2"
+                disabled={isDeletingSelected}
+                onClick={async () => {
+                  const selectedRows = table.getFilteredSelectedRowModel().rows;
+                  const count = selectedRows.length;
+                  if (confirm(`Are you sure you want to delete ${count} organization${count > 1 ? 's' : ''}? This cannot be undone.`)) {
+                    setIsDeletingSelected(true);
+                    try {
+                      for (const row of selectedRows) {
+                        await onDelete(row.original.id);
+                      }
+                      setRowSelection({});
+                      toast({
+                        title: "Deleted",
+                        description: `${count} organization${count > 1 ? 's' : ''} deleted successfully.`,
+                      });
+                    } catch (error) {
+                      toast({
+                        title: "Error",
+                        description: "Failed to delete some organizations.",
+                        variant: "destructive",
+                      });
+                    } finally {
+                      setIsDeletingSelected(false);
+                    }
+                  }
+                }}
+                data-testid="button-delete-selected"
+              >
+                {isDeletingSelected ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                Delete Selected ({table.getFilteredSelectedRowModel().rows.length})
+              </Button>
+            )}
             <DropdownMenu>
             <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm" className="ml-auto">
