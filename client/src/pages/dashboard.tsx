@@ -452,11 +452,13 @@ export default function Dashboard() {
                       <Button variant="outline" onClick={() => setUploadOpen(false)}>Cancel</Button>
                       <Button 
                         onClick={handleConfirmUpload} 
-                        disabled={isUploading || !uploadPreview || uploadPreview.newOrgs.length === 0}
+                        disabled={isUploading || !uploadPreview || (uploadPreview.newOrgs.length === 0 && (!markRemovals || uploadPreview.notInUpload.length === 0))}
                         className="gap-2"
                       >
                         {isUploading && <Loader2 className="w-4 h-4 animate-spin" />}
-                        Add {uploadPreview?.newOrgs.length || 0} Organizations
+                        {uploadPreview?.newOrgs.length === 0 && markRemovals && uploadPreview?.notInUpload.length > 0 
+                          ? `Mark ${uploadPreview.notInUpload.length} for Removal`
+                          : `Add ${uploadPreview?.newOrgs.length || 0} Organizations`}
                       </Button>
                     </DialogFooter>
                   </DialogContent>
