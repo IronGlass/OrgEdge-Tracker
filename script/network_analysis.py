@@ -30,6 +30,17 @@ type_colors = {
 
 INTERNATIONAL_GREY = "#9CA3AF"
 
+USA_COUNTRY_VARIANTS = {
+    "usa", "us", "u.s.", "u.s.a.", "united states", "united states of america", 
+    "america", "the united states", "the united states of america"
+}
+
+def is_usa_country(country: str) -> bool:
+    """Check if a country string represents the USA."""
+    if not country:
+        return True
+    return country.lower().strip() in USA_COUNTRY_VARIANTS
+
 def get_db_connection():
     """Get database connection from DATABASE_URL env variable."""
     db_url = os.environ.get("DATABASE_URL")
@@ -353,7 +364,7 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     if color_by == "type":
         for node in G.nodes():
             country = G.nodes[node].get("country", "USA")
-            is_international = country != "USA"
+            is_international = not is_usa_country(country)
             
             if grey_international and is_international:
                 node_colors.append(INTERNATIONAL_GREY)
@@ -376,7 +387,7 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
         cmap = cm.get_cmap('viridis')
         for node in G.nodes():
             country = G.nodes[node].get("country", "USA")
-            is_international = country != "USA"
+            is_international = not is_usa_country(country)
             
             if grey_international and is_international:
                 node_colors.append(INTERNATIONAL_GREY)
@@ -396,7 +407,7 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
         
         for node in G.nodes():
             country = G.nodes[node].get("country", "USA")
-            is_international = country != "USA"
+            is_international = not is_usa_country(country)
             
             if grey_international and is_international:
                 node_colors.append(INTERNATIONAL_GREY)
