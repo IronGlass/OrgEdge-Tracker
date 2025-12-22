@@ -80,6 +80,7 @@ export default function Dashboard() {
   const [uploadNames, setUploadNames] = React.useState<string[]>([]);
   const [isUploading, setIsUploading] = React.useState(false);
   const [markRemovals, setMarkRemovals] = React.useState(true);
+  const [overwriteExisting, setOverwriteExisting] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   const { data: organizations = [], isLoading: isLoadingOrgs } = useQuery({
@@ -235,11 +236,12 @@ export default function Dashboard() {
     setIsUploading(true);
     try {
       const shouldMarkRemovals = Boolean(markRemovals && uploadPreview && uploadPreview.notInUpload.length > 0);
-      const result = await smartUploadOrganizations(uploadNames, shouldMarkRemovals);
+      const result = await smartUploadOrganizations(uploadNames, shouldMarkRemovals, overwriteExisting);
       queryClient.invalidateQueries({ queryKey: ["organizations"] });
       queryClient.invalidateQueries({ queryKey: ["stats"] });
       
       let description = `Added ${result.added} new organizations.`;
+      if (result.updated > 0) description += ` ${result.updated} organizations updated.`;
       if (result.skipped > 0) description += ` ${result.skipped} duplicates skipped.`;
       if (result.markedForRemoval > 0) description += ` ${result.markedForRemoval} marked for removal.`;
       
@@ -251,6 +253,7 @@ export default function Dashboard() {
       setUploadPreview(null);
       setUploadNames([]);
       setMarkRemovals(true);
+      setOverwriteExisting(false);
     } catch (error) {
       toast({
         title: "Error",
@@ -390,7 +393,7 @@ export default function Dashboard() {
                             </CardHeader>
                             <CardContent>
                               <div className="text-2xl font-bold text-gray-500">{uploadPreview.duplicates.length}</div>
-                              <p className="text-xs text-muted-foreground">Already exist</p>
+                              <p className="text-xs text-muted-foreground">{overwriteExisting ? "Will be updated" : "Already exist"}</p>
                             </CardContent>
                           </Card>
                           <Card>
@@ -416,6 +419,20 @@ export default function Dashboard() {
                                 {uploadPreview.newOrgs.length > 50 && `... and ${uploadPreview.newOrgs.length - 50} more`}
                               </div>
                             </ScrollArea>
+                          </div>
+                        )}
+
+                        {uploadPreview.duplicates.length > 0 && (
+                          <div className="flex items-center gap-2 p-3 border rounded-md bg-blue-50 border-blue-200">
+                            <Checkbox 
+                              id="overwrite-existing" 
+                              checked={overwriteExisting}
+                              onCheckedChange={(checked: boolean) => setOverwriteExisting(checked === true)}
+                              data-testid="checkbox-overwrite-existing"
+                            />
+                            <Label htmlFor="overwrite-existing" className="text-sm font-medium text-blue-800 cursor-pointer">
+                              Overwrite existing organizations with data from file
+                            </Label>
                           </div>
                         )}
 
@@ -452,13 +469,15 @@ export default function Dashboard() {
                       <Button variant="outline" onClick={() => setUploadOpen(false)}>Cancel</Button>
                       <Button 
                         onClick={handleConfirmUpload} 
-                        disabled={isUploading || !uploadPreview || (uploadPreview.newOrgs.length === 0 && (!markRemovals || uploadPreview.notInUpload.length === 0))}
+                        disabled={isUploading || !uploadPreview || (uploadPreview.newOrgs.length === 0 && !overwriteExisting && (!markRemovals || uploadPreview.notInUpload.length === 0))}
                         className="gap-2"
                       >
                         {isUploading && <Loader2 className="w-4 h-4 animate-spin" />}
-                        {uploadPreview?.newOrgs.length === 0 && markRemovals && uploadPreview?.notInUpload.length > 0 
-                          ? `Mark ${uploadPreview.notInUpload.length} for Removal`
-                          : `Add ${uploadPreview?.newOrgs.length || 0} Organizations`}
+                        {overwriteExisting && (uploadPreview?.duplicates?.length ?? 0) > 0
+                          ? `Update ${uploadPreview?.duplicates?.length ?? 0} Organizations`
+                          : (uploadPreview?.newOrgs?.length ?? 0) === 0 && markRemovals && (uploadPreview?.notInUpload?.length ?? 0) > 0 
+                            ? `Mark ${uploadPreview?.notInUpload?.length ?? 0} for Removal`
+                            : `Add ${uploadPreview?.newOrgs?.length ?? 0} Organizations`}
                       </Button>
                     </DialogFooter>
                   </DialogContent>

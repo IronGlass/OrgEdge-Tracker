@@ -170,31 +170,46 @@ export async function registerRoutes(
 
   app.post("/api/organizations/upload", async (req, res) => {
     try {
-      const { names, markRemovals = false } = req.body;
+      const { names, markRemovals = false, overwriteExisting = false } = req.body;
       
       if (!Array.isArray(names)) {
         return res.status(400).json({ message: "Names must be an array" });
       }
 
       const existingOrgs = await storage.getAllOrganizations();
-      const existingNames = new Set(existingOrgs.map(org => normalizeOrgName(org.name)));
+      const existingOrgMap = new Map(existingOrgs.map(org => [normalizeOrgName(org.name), org]));
       const uploadNames = new Set(names.map((n: string) => normalizeOrgName(n)));
       
       const seenNormalized = new Set<string>();
       const newOrgs: { name: string; status: "pending"; confidenceScore: number; source: "Manual" }[] = [];
+      let updatedCount = 0;
       
       for (const name of names) {
         const normalized = normalizeOrgName(name);
-        if (seenNormalized.has(normalized) || existingNames.has(normalized)) {
+        if (seenNormalized.has(normalized)) {
           continue;
         }
         seenNormalized.add(normalized);
-        newOrgs.push({
-          name: name.trim(),
-          status: "pending" as const,
-          confidenceScore: 0,
-          source: "Manual" as const,
-        });
+        
+        const existingOrg = existingOrgMap.get(normalized);
+        if (existingOrg) {
+          if (overwriteExisting) {
+            await storage.updateOrganization(existingOrg.id, {
+              name: name.trim(),
+              status: "pending",
+              confidenceScore: 0,
+              source: "Manual",
+            });
+            updatedCount++;
+          }
+        } else {
+          newOrgs.push({
+            name: name.trim(),
+            status: "pending" as const,
+            confidenceScore: 0,
+            source: "Manual" as const,
+          });
+        }
       }
 
       const created = await storage.createOrganizationsBulk(newOrgs);
@@ -212,7 +227,8 @@ export async function registerRoutes(
       res.status(201).json({
         message: `Added ${created.length} new organizations`,
         added: created.length,
-        skipped: names.length - created.length,
+        updated: updatedCount,
+        skipped: names.length - created.length - updatedCount,
         markedForRemoval,
       });
     } catch (error) {
