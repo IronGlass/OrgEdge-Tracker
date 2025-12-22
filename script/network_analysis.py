@@ -58,7 +58,8 @@ def fetch_organizations_from_db():
         orgs = {}
         for row in rows:
             name, org_type, year_founded, country = row
-            orgs[name] = {
+            trimmed_name = name.strip() if name else name
+            orgs[trimmed_name] = {
                 "type": org_type or "Unknown",
                 "year_founded": year_founded or 2000,
                 "country": country or "USA",
@@ -89,8 +90,8 @@ def fetch_relationships_from_db(sector: str, year_start: int, year_end: int):
         for row in rows:
             source, target, rel_type, year, group = row
             relationships.append({
-                "source": source,
-                "target": target,
+                "source": source.strip() if source else source,
+                "target": target.strip() if target else target,
                 "type": rel_type,
                 "year": year,
                 "group": group,
@@ -183,11 +184,14 @@ def build_graph(relationships: list) -> nx.Graph:
     node_attributes = get_node_attributes()
     
     for rel in relationships:
-        G.add_edge(rel["source"], rel["target"], 
+        source = rel["source"].strip() if rel["source"] else rel["source"]
+        target = rel["target"].strip() if rel["target"] else rel["target"]
+        G.add_edge(source, target, 
                    type=rel["type"], 
                    year=rel["year"])
     for node in G.nodes():
-        attrs = node_attributes.get(node, {"type": "Unknown", "year_founded": 2000, "country": "USA"})
+        trimmed_node = node.strip() if node else node
+        attrs = node_attributes.get(trimmed_node, {"type": "Unknown", "year_founded": 2000, "country": "USA"})
         G.nodes[node].update(attrs)
     return G
 
@@ -321,7 +325,7 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     
     fig, ax = plt.subplots(figsize=(12, 9))
     
-    pos = nx.spring_layout(G, k=2, iterations=50, seed=42)
+    pos = nx.spring_layout(G, k=3, iterations=100, seed=42)
     
     node_colors = []
     legend_entries = {}
@@ -394,7 +398,9 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     nx.draw_networkx_nodes(G, pos, ax=ax, node_color=node_colors, node_size=800, 
                            edgecolors='white', linewidths=2)
     
-    labels = {node: node if len(node) <= 15 else node[:12] + "..." for node in G.nodes()}
+    degrees = dict(G.degree())
+    top_20_nodes = sorted(degrees.keys(), key=lambda x: degrees[x], reverse=True)[:20]
+    labels = {node: node if len(node) <= 15 else node[:12] + "..." for node in top_20_nodes}
     nx.draw_networkx_labels(G, pos, labels, ax=ax, font_size=8, font_weight='bold')
     
     if legend_entries and color_by != "year":
