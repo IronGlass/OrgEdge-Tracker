@@ -71,19 +71,30 @@ def fetch_organizations_from_db():
     finally:
         conn.close()
 
-def fetch_relationships_from_db(sector: str, year_start: int, year_end: int):
-    """Fetch relationships from database filtered by sector and year range."""
+def fetch_relationships_from_db(sector: str, year_start: int, year_end: int, edge_types: list = None):
+    """Fetch relationships from database filtered by sector, year range, and optionally edge types."""
+    if edge_types is not None and len(edge_types) == 0:
+        return []
+    
     conn = get_db_connection()
     if not conn:
         return []
     
     try:
         cursor = conn.cursor()
-        cursor.execute("""
-            SELECT source_org, target_org, type, year, "group"
-            FROM relationships
-            WHERE "group" = %s AND year >= %s AND year <= %s
-        """, (sector, year_start, year_end))
+        if edge_types and len(edge_types) > 0:
+            placeholders = ",".join(["%s"] * len(edge_types))
+            cursor.execute(f"""
+                SELECT source_org, target_org, type, year, "group"
+                FROM relationships
+                WHERE "group" = %s AND year >= %s AND year <= %s AND type IN ({placeholders})
+            """, (sector, year_start, year_end, *edge_types))
+        else:
+            cursor.execute("""
+                SELECT source_org, target_org, type, year, "group"
+                FROM relationships
+                WHERE "group" = %s AND year >= %s AND year <= %s
+            """, (sector, year_start, year_end))
         rows = cursor.fetchall()
         
         relationships = []
@@ -103,38 +114,44 @@ def fetch_relationships_from_db(sector: str, year_start: int, year_end: int):
     finally:
         conn.close()
 
-def fetch_relationships(sector: str, year_start: int, year_end: int):
+def fetch_relationships(sector: str, year_start: int, year_end: int, edge_types: list = None):
     """Fetch relationships - tries database first, falls back to mock data."""
-    db_relationships = fetch_relationships_from_db(sector, year_start, year_end)
+    if edge_types is not None and len(edge_types) == 0:
+        return []
+    
+    db_relationships = fetch_relationships_from_db(sector, year_start, year_end, edge_types)
     if db_relationships:
         return db_relationships
     
     mock_relationships = [
-        {"source": "3M", "target": "Auburn University", "type": "Research Partnership", "year": 2023, "group": "e-textiles"},
-        {"source": "AiQ Smart Clothing", "target": "Arizona State University", "type": "Collaboration", "year": 2022, "group": "e-textiles"},
-        {"source": "Agilent Technologies", "target": "Ball State University", "type": "Research Partnership", "year": 2023, "group": "e-textiles"},
-        {"source": "Alexium International", "target": "AFFOA", "type": "Collaboration", "year": 2021, "group": "e-textiles"},
-        {"source": "Abacus Technology", "target": "ARM Institute", "type": "Collaboration", "year": 2020, "group": "e-textiles"},
-        {"source": "Auburn University", "target": "AFFOA", "type": "Research Partnership", "year": 2022, "group": "e-textiles"},
-        {"source": "AiQ Smart Clothing", "target": "3M", "type": "Collaboration", "year": 2023, "group": "e-textiles"},
-        {"source": "16Lab", "target": "Aarhus University", "type": "Research Partnership", "year": 2021, "group": "e-textiles"},
-        {"source": "Accenture Labs", "target": "Appalachian State University", "type": "Collaboration", "year": 2022, "group": "e-textiles"},
-        {"source": "Adidas", "target": "Better Cotton Initiative", "type": "Certification", "year": 2022, "group": "sustainable"},
-        {"source": "Abercrombie & Fitch", "target": "AATCC", "type": "Collaboration", "year": 2021, "group": "sustainable"},
+        {"source": "3M", "target": "Auburn University", "type": "Conference", "year": 2023, "group": "e-textiles"},
+        {"source": "AiQ Smart Clothing", "target": "Arizona State University", "type": "Grant", "year": 2022, "group": "e-textiles"},
+        {"source": "Agilent Technologies", "target": "Ball State University", "type": "Conference", "year": 2023, "group": "e-textiles"},
+        {"source": "Alexium International", "target": "AFFOA", "type": "Membership", "year": 2021, "group": "e-textiles"},
+        {"source": "Abacus Technology", "target": "ARM Institute", "type": "Grant", "year": 2020, "group": "e-textiles"},
+        {"source": "Auburn University", "target": "AFFOA", "type": "Membership", "year": 2022, "group": "e-textiles"},
+        {"source": "AiQ Smart Clothing", "target": "3M", "type": "Article", "year": 2023, "group": "e-textiles"},
+        {"source": "16Lab", "target": "Aarhus University", "type": "Article", "year": 2021, "group": "e-textiles"},
+        {"source": "Accenture Labs", "target": "Appalachian State University", "type": "Conference", "year": 2022, "group": "e-textiles"},
+        {"source": "Adidas", "target": "Better Cotton Initiative", "type": "Membership", "year": 2022, "group": "sustainable"},
+        {"source": "Abercrombie & Fitch", "target": "AATCC", "type": "Conference", "year": 2021, "group": "sustainable"},
         {"source": "AB Lindex", "target": "Apparel Impact Institute", "type": "Membership", "year": 2020, "group": "sustainable"},
-        {"source": "ARMEDANGELS", "target": "Aid by Trade Foundation", "type": "Certification", "year": 2021, "group": "sustainable"},
+        {"source": "ARMEDANGELS", "target": "Aid by Trade Foundation", "type": "Grant", "year": 2021, "group": "sustainable"},
         {"source": "AGI Denim", "target": "Bremen Cotton Exchange", "type": "Membership", "year": 2023, "group": "sustainable"},
-        {"source": "Acne Studios", "target": "Accelerating Circularity", "type": "Collaboration", "year": 2022, "group": "sustainable"},
+        {"source": "Acne Studios", "target": "Accelerating Circularity", "type": "Article", "year": 2022, "group": "sustainable"},
         {"source": "Adidas", "target": "Apparel Impact Institute", "type": "Membership", "year": 2023, "group": "sustainable"},
-        {"source": "AllSaints Retail Ltd", "target": "Better Cotton Initiative", "type": "Certification", "year": 2020, "group": "sustainable"},
+        {"source": "AllSaints Retail Ltd", "target": "Better Cotton Initiative", "type": "Grant", "year": 2020, "group": "sustainable"},
         {"source": "ABOUT YOU", "target": "American Sustainable Business Council", "type": "Membership", "year": 2019, "group": "sustainable"},
-        {"source": "AB Lindex", "target": "ABRAPA", "type": "Collaboration", "year": 2021, "group": "sustainable"},
+        {"source": "AB Lindex", "target": "ABRAPA", "type": "Conference", "year": 2021, "group": "sustainable"},
     ]
     
     filtered = [
         r for r in mock_relationships
         if r["group"] == sector and year_start <= r["year"] <= year_end
     ]
+    
+    if edge_types and len(edge_types) > 0:
+        filtered = [r for r in filtered if r["type"] in edge_types]
     
     return filtered
 
@@ -290,9 +307,9 @@ def compute_node_metrics(G: nx.Graph) -> list:
     
     return node_metrics
 
-def analyze_network(sector: str, year_start: int, year_end: int) -> dict:
+def analyze_network(sector: str, year_start: int, year_end: int, edge_types: list = None) -> dict:
     """Main analysis function."""
-    relationships = fetch_relationships(sector, year_start, year_end)
+    relationships = fetch_relationships(sector, year_start, year_end, edge_types)
     G = build_graph(relationships)
     
     network_metrics = compute_network_metrics(G)
@@ -303,9 +320,9 @@ def analyze_network(sector: str, year_start: int, year_end: int) -> dict:
         "nodeLevel": node_metrics,
     }
 
-def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "type", grey_international: bool = False) -> bytes:
+def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "type", grey_international: bool = False, edge_types: list = None) -> bytes:
     """Render network graph as PNG image with colored nodes."""
-    relationships = fetch_relationships(sector, year_start, year_end)
+    relationships = fetch_relationships(sector, year_start, year_end, edge_types)
     G = build_graph(relationships)
     
     if G.number_of_nodes() == 0:
@@ -323,9 +340,12 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
         buffer.seek(0)
         return buffer.getvalue()
     
-    fig, ax = plt.subplots(figsize=(12, 9))
+    fig, ax = plt.subplots(figsize=(14, 10))
     
-    pos = nx.spring_layout(G, k=3, iterations=100, seed=42)
+    try:
+        pos = nx.kamada_kawai_layout(G, scale=2)
+    except:
+        pos = nx.spring_layout(G, k=5, iterations=200, seed=42, scale=2)
     
     node_colors = []
     legend_entries = {}
@@ -491,6 +511,14 @@ def export_to_excel(metrics: dict, sector: str, year_start: int, year_end: int) 
     buffer.seek(0)
     return buffer.getvalue()
 
+def parse_edge_types(edge_types_str: str) -> list:
+    """Parse comma-separated edge types string into list."""
+    if not edge_types_str or edge_types_str == "all":
+        return None
+    if edge_types_str == "none":
+        return []
+    return [t.strip() for t in edge_types_str.split(",") if t.strip()]
+
 def main():
     """CLI entry point for testing."""
     if len(sys.argv) < 2:
@@ -504,8 +532,9 @@ def main():
         sector = sys.argv[2] if len(sys.argv) > 2 else "e-textiles"
         year_start = int(sys.argv[3]) if len(sys.argv) > 3 else 2018
         year_end = int(sys.argv[4]) if len(sys.argv) > 4 else 2024
+        edge_types = parse_edge_types(sys.argv[5]) if len(sys.argv) > 5 else None
         
-        result = analyze_network(sector, year_start, year_end)
+        result = analyze_network(sector, year_start, year_end, edge_types)
         print(json.dumps(result, indent=2))
     
     elif command == "export":
@@ -527,8 +556,9 @@ def main():
         year_end = int(sys.argv[4]) if len(sys.argv) > 4 else 2024
         color_by = sys.argv[5] if len(sys.argv) > 5 else "type"
         grey_international = sys.argv[6].lower() == "true" if len(sys.argv) > 6 else False
+        edge_types = parse_edge_types(sys.argv[7]) if len(sys.argv) > 7 else None
         
-        png_data = render_graph(sector, year_start, year_end, color_by, grey_international)
+        png_data = render_graph(sector, year_start, year_end, color_by, grey_international, edge_types)
         sys.stdout.buffer.write(png_data)
 
 if __name__ == "__main__":

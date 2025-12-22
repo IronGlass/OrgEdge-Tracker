@@ -564,7 +564,8 @@ export async function registerRoutes(
 
   app.post("/api/network/analyze", async (req, res) => {
     try {
-      const { sector, yearStart, yearEnd } = req.body;
+      const { sector, yearStart, yearEnd, edgeTypes } = req.body;
+      const edgeTypesArg = !Array.isArray(edgeTypes) ? "all" : edgeTypes.length === 0 ? "none" : edgeTypes.join(",");
       
       const pythonProcess = spawn("python", [
         "script/network_analysis.py",
@@ -572,6 +573,7 @@ export async function registerRoutes(
         sector || "e-textiles",
         String(yearStart || 2018),
         String(yearEnd || 2024),
+        edgeTypesArg,
       ], {
         cwd: process.cwd(),
         env: process.env,
@@ -615,7 +617,8 @@ export async function registerRoutes(
 
   app.post("/api/network/graph", async (req, res) => {
     try {
-      const { sector, yearStart, yearEnd, colorBy, greyInternational } = req.body;
+      const { sector, yearStart, yearEnd, colorBy, greyInternational, edgeTypes } = req.body;
+      const edgeTypesArg = !Array.isArray(edgeTypes) ? "all" : edgeTypes.length === 0 ? "none" : edgeTypes.join(",");
       
       const pythonProcess = spawn("python", [
         "script/network_analysis.py",
@@ -625,6 +628,7 @@ export async function registerRoutes(
         String(yearEnd || 2024),
         colorBy || "type",
         greyInternational ? "true" : "false",
+        edgeTypesArg,
       ], {
         cwd: process.cwd(),
         env: process.env,

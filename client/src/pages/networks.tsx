@@ -32,7 +32,9 @@ import {
   Leaf,
   Palette,
   Image as ImageIcon,
+  Filter,
 } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 
 interface NetworkMetrics {
@@ -61,6 +63,13 @@ const colorByOptions = [
   { value: "community", label: "Community" },
 ];
 
+const edgeSourceOptions = [
+  { value: "Conference", label: "Conference" },
+  { value: "Membership", label: "Membership" },
+  { value: "Article", label: "Article" },
+  { value: "Grant", label: "Grant" },
+];
+
 export default function Networks() {
   const { toast } = useToast();
   const [sector, setSector] = React.useState<SectorType>("e-textiles");
@@ -68,9 +77,20 @@ export default function Networks() {
   const [yearEnd, setYearEnd] = React.useState("2024");
   const [colorBy, setColorBy] = React.useState("type");
   const [greyInternational, setGreyInternational] = React.useState(false);
+  const [selectedEdgeSources, setSelectedEdgeSources] = React.useState<string[]>(
+    edgeSourceOptions.map(opt => opt.value)
+  );
   const [isAnalyzing, setIsAnalyzing] = React.useState(false);
   const [metrics, setMetrics] = React.useState<NetworkMetrics | null>(null);
   const [graphImage, setGraphImage] = React.useState<string | null>(null);
+
+  const toggleEdgeSource = (value: string) => {
+    setSelectedEdgeSources(prev => 
+      prev.includes(value) 
+        ? prev.filter(v => v !== value) 
+        : [...prev, value]
+    );
+  };
 
   const handleAnalyze = async () => {
     setIsAnalyzing(true);
@@ -83,6 +103,7 @@ export default function Networks() {
             sector,
             yearStart: parseInt(yearStart),
             yearEnd: parseInt(yearEnd),
+            edgeTypes: selectedEdgeSources,
           }),
         }),
         fetch("/api/network/graph", {
@@ -94,6 +115,7 @@ export default function Networks() {
             yearEnd: parseInt(yearEnd),
             colorBy,
             greyInternational,
+            edgeTypes: selectedEdgeSources,
           }),
         }),
       ]);
@@ -312,6 +334,37 @@ export default function Networks() {
                   When "Grey" is on, non-US organizations appear grey
                 </p>
               </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Filter className="w-4 h-4" />
+                Edge Sources
+              </CardTitle>
+              <CardDescription>Filter connections by source type</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {edgeSourceOptions.map((option) => (
+                <div key={option.value} className="flex items-center space-x-2">
+                  <Checkbox
+                    id={`edge-${option.value}`}
+                    checked={selectedEdgeSources.includes(option.value)}
+                    onCheckedChange={() => toggleEdgeSource(option.value)}
+                    data-testid={`checkbox-edge-${option.value.toLowerCase()}`}
+                  />
+                  <Label 
+                    htmlFor={`edge-${option.value}`}
+                    className="text-sm font-normal cursor-pointer"
+                  >
+                    {option.label}
+                  </Label>
+                </div>
+              ))}
+              <p className="text-xs text-muted-foreground pt-2">
+                Select which relationship types to include in analysis
+              </p>
             </CardContent>
           </Card>
         </div>
