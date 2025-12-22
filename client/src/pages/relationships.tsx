@@ -43,6 +43,8 @@ import {
   Loader2,
   AlertTriangle,
   FileSpreadsheet,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -126,8 +128,11 @@ export default function Relationships() {
   const [activeGroup, setActiveGroup] = React.useState<GroupType>("e-textiles");
   const [searchTerm, setSearchTerm] = React.useState("");
   const [typeFilter, setTypeFilter] = React.useState("All Types");
+  const [currentPage, setCurrentPage] = React.useState(1);
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [uploadDialogOpen, setUploadDialogOpen] = React.useState(false);
+  
+  const ITEMS_PER_PAGE = 50;
   const [isUploading, setIsUploading] = React.useState(false);
   const [replaceExisting, setReplaceExisting] = React.useState(true);
   const [uploadResult, setUploadResult] = React.useState<{
@@ -162,6 +167,16 @@ export default function Relationships() {
     research: groupRelationships.filter((r) => r.type === "Research Partnership").length,
     other: groupRelationships.filter((r) => !["Collaboration", "Research Partnership"].includes(r.type)).length,
   };
+
+  const totalPages = Math.ceil(filteredRelationships.length / ITEMS_PER_PAGE);
+  const paginatedRelationships = filteredRelationships.slice(
+    (currentPage - 1) * ITEMS_PER_PAGE,
+    currentPage * ITEMS_PER_PAGE
+  );
+
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, typeFilter, activeGroup]);
 
   const handleFileUpload = async (file: File) => {
     setIsUploading(true);
@@ -526,52 +541,86 @@ export default function Relationships() {
                   <p className="text-sm mt-1">Import an edge list to get started.</p>
                 </div>
               ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Source Organization</TableHead>
-                      <TableHead>Target Organization</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Year</TableHead>
-                      <TableHead>Data Source</TableHead>
-                      <TableHead className="w-12"></TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredRelationships.map((rel) => (
-                      <TableRow key={rel.id} data-testid={`row-relationship-${rel.id}`}>
-                        <TableCell className="font-medium">{rel.sourceOrg}</TableCell>
-                        <TableCell>{rel.targetOrg}</TableCell>
-                        <TableCell>
-                          <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">
-                            {rel.type}
-                          </span>
-                        </TableCell>
-                        <TableCell>{rel.year}</TableCell>
-                        <TableCell className="text-muted-foreground">{rel.source || "—"}</TableCell>
-                        <TableCell>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" data-testid={`menu-relationship-${rel.id}`}>
-                                <MoreHorizontal className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem>
-                                <Pencil className="mr-2 h-4 w-4" />
-                                Edit
-                              </DropdownMenuItem>
-                              <DropdownMenuItem className="text-destructive">
-                                <Trash2 className="mr-2 h-4 w-4" />
-                                Delete
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </TableCell>
+                <>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Source Organization</TableHead>
+                        <TableHead>Target Organization</TableHead>
+                        <TableHead>Type</TableHead>
+                        <TableHead>Year</TableHead>
+                        <TableHead>Data Source</TableHead>
+                        <TableHead className="w-12"></TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {paginatedRelationships.map((rel) => (
+                        <TableRow key={rel.id} data-testid={`row-relationship-${rel.id}`}>
+                          <TableCell className="font-medium">{rel.sourceOrg}</TableCell>
+                          <TableCell>{rel.targetOrg}</TableCell>
+                          <TableCell>
+                            <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">
+                              {rel.type}
+                            </span>
+                          </TableCell>
+                          <TableCell>{rel.year}</TableCell>
+                          <TableCell className="text-muted-foreground">{rel.source || "—"}</TableCell>
+                          <TableCell>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon" data-testid={`menu-relationship-${rel.id}`}>
+                                  <MoreHorizontal className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem>
+                                  <Pencil className="mr-2 h-4 w-4" />
+                                  Edit
+                                </DropdownMenuItem>
+                                <DropdownMenuItem className="text-destructive">
+                                  <Trash2 className="mr-2 h-4 w-4" />
+                                  Delete
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  {totalPages > 1 && (
+                    <div className="flex items-center justify-between border-t pt-4 mt-4">
+                      <p className="text-sm text-muted-foreground">
+                        Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1} to {Math.min(currentPage * ITEMS_PER_PAGE, filteredRelationships.length)} of {filteredRelationships.length} relationships
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                          disabled={currentPage === 1}
+                          data-testid="btn-prev-page-e-textiles"
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                          Previous
+                        </Button>
+                        <span className="text-sm text-muted-foreground">
+                          Page {currentPage} of {totalPages}
+                        </span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                          disabled={currentPage === totalPages}
+                          data-testid="btn-next-page-e-textiles"
+                        >
+                          Next
+                          <ChevronRight className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </CardContent>
           </Card>
@@ -668,52 +717,86 @@ export default function Relationships() {
                   <p className="text-sm mt-1">Import an edge list to get started.</p>
                 </div>
               ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Source Organization</TableHead>
-                      <TableHead>Target Organization</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Year</TableHead>
-                      <TableHead>Data Source</TableHead>
-                      <TableHead className="w-12"></TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredRelationships.map((rel) => (
-                      <TableRow key={rel.id} data-testid={`row-relationship-${rel.id}`}>
-                        <TableCell className="font-medium">{rel.sourceOrg}</TableCell>
-                        <TableCell>{rel.targetOrg}</TableCell>
-                        <TableCell>
-                          <span className="inline-flex items-center rounded-full bg-green-50 px-2 py-1 text-xs font-medium text-green-700">
-                            {rel.type}
-                          </span>
-                        </TableCell>
-                        <TableCell>{rel.year}</TableCell>
-                        <TableCell className="text-muted-foreground">{rel.source || "—"}</TableCell>
-                        <TableCell>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" data-testid={`menu-relationship-${rel.id}`}>
-                                <MoreHorizontal className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem>
-                                <Pencil className="mr-2 h-4 w-4" />
-                                Edit
-                              </DropdownMenuItem>
-                              <DropdownMenuItem className="text-destructive">
-                                <Trash2 className="mr-2 h-4 w-4" />
-                                Delete
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </TableCell>
+                <>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Source Organization</TableHead>
+                        <TableHead>Target Organization</TableHead>
+                        <TableHead>Type</TableHead>
+                        <TableHead>Year</TableHead>
+                        <TableHead>Data Source</TableHead>
+                        <TableHead className="w-12"></TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {paginatedRelationships.map((rel) => (
+                        <TableRow key={rel.id} data-testid={`row-relationship-${rel.id}`}>
+                          <TableCell className="font-medium">{rel.sourceOrg}</TableCell>
+                          <TableCell>{rel.targetOrg}</TableCell>
+                          <TableCell>
+                            <span className="inline-flex items-center rounded-full bg-green-50 px-2 py-1 text-xs font-medium text-green-700">
+                              {rel.type}
+                            </span>
+                          </TableCell>
+                          <TableCell>{rel.year}</TableCell>
+                          <TableCell className="text-muted-foreground">{rel.source || "—"}</TableCell>
+                          <TableCell>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon" data-testid={`menu-relationship-${rel.id}`}>
+                                  <MoreHorizontal className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem>
+                                  <Pencil className="mr-2 h-4 w-4" />
+                                  Edit
+                                </DropdownMenuItem>
+                                <DropdownMenuItem className="text-destructive">
+                                  <Trash2 className="mr-2 h-4 w-4" />
+                                  Delete
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  {totalPages > 1 && (
+                    <div className="flex items-center justify-between border-t pt-4 mt-4">
+                      <p className="text-sm text-muted-foreground">
+                        Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1} to {Math.min(currentPage * ITEMS_PER_PAGE, filteredRelationships.length)} of {filteredRelationships.length} relationships
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                          disabled={currentPage === 1}
+                          data-testid="btn-prev-page-sustainable"
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                          Previous
+                        </Button>
+                        <span className="text-sm text-muted-foreground">
+                          Page {currentPage} of {totalPages}
+                        </span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                          disabled={currentPage === totalPages}
+                          data-testid="btn-next-page-sustainable"
+                        >
+                          Next
+                          <ChevronRight className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </CardContent>
           </Card>

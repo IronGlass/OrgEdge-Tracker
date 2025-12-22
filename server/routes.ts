@@ -294,11 +294,11 @@ export async function registerRoutes(
 
       for (let i = 0; i < data.length; i++) {
         const row = data[i];
-        const sourceOrg = row.source || row.sourceOrg || row.Source || row.source_org;
-        const targetOrg = row.target || row.targetOrg || row.Target || row.target_org;
+        const sourceOrg = row.source_org || row.sourceOrg || row.Source_Org || row.SourceOrg || row.Source_org;
+        const targetOrg = row.target_org || row.targetOrg || row.Target_Org || row.TargetOrg || row.target || row.Target || row.Target_org;
         const type = row.type || row.Type || row.relationship_type || "Collaboration";
         const year = parseInt(row.year || row.Year || new Date().getFullYear());
-        const source = row.source_info || row.Source_Info || row.data_source || null;
+        const source = row.source || row.Source || row.source_info || row.data_source || null;
 
         if (!sourceOrg || !targetOrg) {
           validationErrors.push(`Row ${i + 1}: Missing source or target organization`);
