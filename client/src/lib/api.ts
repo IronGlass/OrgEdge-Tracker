@@ -124,11 +124,27 @@ export interface SmartUploadPreview {
   totalInDatabase: number;
 }
 
-export async function previewOrganizationUpload(names: string[]): Promise<SmartUploadPreview> {
+export interface UploadOrganization {
+  name: string;
+  status?: string;
+  confidenceScore?: number;
+  country?: string;
+  state?: string;
+  locationCount?: number;
+  hqLocation?: string;
+  foundingYear?: number;
+  type?: string;
+  subtype?: string;
+  employeeCount?: number;
+  parentCompany?: string;
+  source?: string;
+}
+
+export async function previewOrganizationUpload(organizations: UploadOrganization[]): Promise<SmartUploadPreview> {
   const response = await fetch("/api/organizations/upload/preview", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ names }),
+    body: JSON.stringify({ organizations }),
   });
   if (!response.ok) {
     throw new Error("Failed to preview upload");
@@ -136,7 +152,7 @@ export async function previewOrganizationUpload(names: string[]): Promise<SmartU
   return response.json();
 }
 
-export async function smartUploadOrganizations(names: string[], markRemovals: boolean = false, overwriteExisting: boolean = false): Promise<{ 
+export async function smartUploadOrganizations(organizations: UploadOrganization[], markRemovals: boolean = false, overwriteExisting: boolean = false): Promise<{ 
   message: string; 
   added: number;
   skipped: number;
@@ -146,7 +162,7 @@ export async function smartUploadOrganizations(names: string[], markRemovals: bo
   const response = await fetch("/api/organizations/upload", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ names, markRemovals, overwriteExisting }),
+    body: JSON.stringify({ organizations, markRemovals, overwriteExisting }),
   });
   if (!response.ok) {
     throw new Error("Failed to upload organizations");

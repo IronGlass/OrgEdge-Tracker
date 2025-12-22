@@ -118,33 +118,49 @@ export async function registerRoutes(
     return name.toLowerCase().trim();
   }
 
+  interface UploadOrganization {
+    name: string;
+    status?: string;
+    confidenceScore?: number;
+    country?: string;
+    state?: string;
+    locationCount?: number;
+    hqLocation?: string;
+    foundingYear?: number;
+    type?: string;
+    subtype?: string;
+    employeeCount?: number;
+    parentCompany?: string;
+    source?: string;
+  }
+
   app.post("/api/organizations/upload/preview", async (req, res) => {
     try {
-      const { names } = req.body;
+      const { organizations } = req.body;
       
-      if (!Array.isArray(names)) {
-        return res.status(400).json({ message: "Names must be an array" });
+      if (!Array.isArray(organizations)) {
+        return res.status(400).json({ message: "Organizations must be an array" });
       }
 
       const existingOrgs = await storage.getAllOrganizations();
       const existingNames = new Set(existingOrgs.map(org => normalizeOrgName(org.name)));
-      const uploadNames = new Set(names.map((n: string) => normalizeOrgName(n)));
+      const uploadNames = new Set(organizations.map((o: UploadOrganization) => normalizeOrgName(o.name)));
 
       const newOrgs: string[] = [];
       const duplicates: string[] = [];
       const seenNormalized = new Set<string>();
 
-      for (const name of names) {
-        const normalized = normalizeOrgName(name);
+      for (const org of organizations) {
+        const normalized = normalizeOrgName(org.name);
         if (seenNormalized.has(normalized)) {
           continue;
         }
         seenNormalized.add(normalized);
         
         if (existingNames.has(normalized)) {
-          duplicates.push(name.trim());
+          duplicates.push(org.name.trim());
         } else {
-          newOrgs.push(name.trim());
+          newOrgs.push(org.name.trim());
         }
       }
 
@@ -159,7 +175,7 @@ export async function registerRoutes(
         newOrgs,
         duplicates,
         notInUpload,
-        totalInFile: names.length,
+        totalInFile: organizations.length,
         totalInDatabase: existingOrgs.length,
       });
     } catch (error) {
@@ -168,24 +184,72 @@ export async function registerRoutes(
     }
   });
 
+  function buildOrgData(uploadOrg: UploadOrganization): {
+    name: string;
+    status: "verified" | "review_needed" | "enriching" | "failed" | "pending" | "removal";
+    confidenceScore: number;
+    country?: string;
+    state?: string;
+    locationCount?: number;
+    hqLocation?: string;
+    foundingYear?: number;
+    type?: "Industry" | "University/College" | "Nonprofit" | "Government";
+    subtype?: string;
+    employeeCount?: number;
+    parentCompany?: string;
+    source: "Wikidata" | "Official Site" | "LinkedIn" | "Manual";
+  } {
+    const validStatuses = ['verified', 'review_needed', 'enriching', 'failed', 'pending', 'removal'];
+    const validTypes = ['Industry', 'University/College', 'Nonprofit', 'Government'];
+    const validSources = ['Wikidata', 'Official Site', 'LinkedIn', 'Manual'];
+    
+    const status = validStatuses.includes(uploadOrg.status || '') 
+      ? uploadOrg.status as "verified" | "review_needed" | "enriching" | "failed" | "pending" | "removal"
+      : "pending";
+    
+    const type = validTypes.includes(uploadOrg.type || '') 
+      ? uploadOrg.type as "Industry" | "University/College" | "Nonprofit" | "Government"
+      : undefined;
+    
+    const source = validSources.includes(uploadOrg.source || '') 
+      ? uploadOrg.source as "Wikidata" | "Official Site" | "LinkedIn" | "Manual"
+      : "Manual";
+    
+    return {
+      name: uploadOrg.name.trim(),
+      status,
+      confidenceScore: uploadOrg.confidenceScore ?? 0,
+      country: uploadOrg.country || undefined,
+      state: uploadOrg.state || undefined,
+      locationCount: uploadOrg.locationCount || undefined,
+      hqLocation: uploadOrg.hqLocation || undefined,
+      foundingYear: uploadOrg.foundingYear || undefined,
+      type,
+      subtype: uploadOrg.subtype || undefined,
+      employeeCount: uploadOrg.employeeCount || undefined,
+      parentCompany: uploadOrg.parentCompany || undefined,
+      source,
+    };
+  }
+
   app.post("/api/organizations/upload", async (req, res) => {
     try {
-      const { names, markRemovals = false, overwriteExisting = false } = req.body;
+      const { organizations, markRemovals = false, overwriteExisting = false } = req.body;
       
-      if (!Array.isArray(names)) {
-        return res.status(400).json({ message: "Names must be an array" });
+      if (!Array.isArray(organizations)) {
+        return res.status(400).json({ message: "Organizations must be an array" });
       }
 
       const existingOrgs = await storage.getAllOrganizations();
       const existingOrgMap = new Map(existingOrgs.map(org => [normalizeOrgName(org.name), org]));
-      const uploadNames = new Set(names.map((n: string) => normalizeOrgName(n)));
+      const uploadNames = new Set(organizations.map((o: UploadOrganization) => normalizeOrgName(o.name)));
       
       const seenNormalized = new Set<string>();
-      const newOrgs: { name: string; status: "pending"; confidenceScore: number; source: "Manual" }[] = [];
+      const newOrgs: ReturnType<typeof buildOrgData>[] = [];
       let updatedCount = 0;
       
-      for (const name of names) {
-        const normalized = normalizeOrgName(name);
+      for (const uploadOrg of organizations as UploadOrganization[]) {
+        const normalized = normalizeOrgName(uploadOrg.name);
         if (seenNormalized.has(normalized)) {
           continue;
         }
@@ -194,21 +258,12 @@ export async function registerRoutes(
         const existingOrg = existingOrgMap.get(normalized);
         if (existingOrg) {
           if (overwriteExisting) {
-            await storage.updateOrganization(existingOrg.id, {
-              name: name.trim(),
-              status: "pending",
-              confidenceScore: 0,
-              source: "Manual",
-            });
+            const orgData = buildOrgData(uploadOrg);
+            await storage.updateOrganization(existingOrg.id, orgData);
             updatedCount++;
           }
         } else {
-          newOrgs.push({
-            name: name.trim(),
-            status: "pending" as const,
-            confidenceScore: 0,
-            source: "Manual" as const,
-          });
+          newOrgs.push(buildOrgData(uploadOrg));
         }
       }
 
@@ -228,7 +283,7 @@ export async function registerRoutes(
         message: `Added ${created.length} new organizations`,
         added: created.length,
         updated: updatedCount,
-        skipped: names.length - created.length - updatedCount,
+        skipped: organizations.length - created.length - updatedCount,
         markedForRemoval,
       });
     } catch (error) {

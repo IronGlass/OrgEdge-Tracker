@@ -38,27 +38,114 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { fetchOrganizations, fetchOrganizationStats, bulkImportOrganizations, deleteOrganization, getPipelineStatus, createOrganization, previewOrganizationUpload, smartUploadOrganizations, type SmartUploadPreview } from "@/lib/api";
+import { fetchOrganizations, fetchOrganizationStats, bulkImportOrganizations, deleteOrganization, getPipelineStatus, createOrganization, previewOrganizationUpload, smartUploadOrganizations, type SmartUploadPreview, type UploadOrganization } from "@/lib/api";
 import { Loader2, Plus, AlertTriangle as AlertTriangleIcon, CheckCircle, XCircle } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Checkbox } from "@/components/ui/checkbox";
 import * as XLSX from "xlsx";
 
-function parseCSV(text: string): string[] {
-  const lines = text.trim().split('\n');
-  return lines.map(line => line.trim().replace(/^["']|["']$/g, '')).filter(line => line && line !== "Organization Name" && line !== "name" && line !== "Name");
+function normalizeColumnName(col: string): string {
+  return col.toLowerCase().replace(/[_\s-]/g, '').trim();
 }
 
-function parseExcel(buffer: ArrayBuffer): string[] {
+function getColumnValue(row: Record<string, unknown>, possibleNames: string[]): unknown {
+  for (const name of possibleNames) {
+    const normalized = normalizeColumnName(name);
+    for (const [key, value] of Object.entries(row)) {
+      if (normalizeColumnName(key) === normalized) {
+        return value;
+      }
+    }
+  }
+  return undefined;
+}
+
+function parseRowToOrganization(row: Record<string, unknown>): UploadOrganization | null {
+  const name = getColumnValue(row, ['name', 'organization name', 'org name', 'organization']);
+  if (!name || String(name).trim() === '') return null;
+  
+  const org: UploadOrganization = {
+    name: String(name).trim(),
+  };
+  
+  const status = getColumnValue(row, ['status']);
+  if (status) org.status = String(status).trim();
+  
+  const confidenceScore = getColumnValue(row, ['confidence score', 'confidencescore', 'confidence']);
+  if (confidenceScore !== undefined && confidenceScore !== null && confidenceScore !== '') {
+    const score = Number(confidenceScore);
+    if (!isNaN(score)) org.confidenceScore = score;
+  }
+  
+  const country = getColumnValue(row, ['country']);
+  if (country) org.country = String(country).trim();
+  
+  const state = getColumnValue(row, ['state']);
+  if (state) org.state = String(state).trim();
+  
+  const locationCount = getColumnValue(row, ['location count', 'locationcount', 'locations']);
+  if (locationCount !== undefined && locationCount !== null && locationCount !== '') {
+    const count = Number(locationCount);
+    if (!isNaN(count)) org.locationCount = count;
+  }
+  
+  const hqLocation = getColumnValue(row, ['hq location', 'hqlocation', 'headquarters', 'hq']);
+  if (hqLocation) org.hqLocation = String(hqLocation).trim();
+  
+  const foundingYear = getColumnValue(row, ['founding year', 'foundingyear', 'year founded', 'founded']);
+  if (foundingYear !== undefined && foundingYear !== null && foundingYear !== '') {
+    const year = Number(foundingYear);
+    if (!isNaN(year)) org.foundingYear = year;
+  }
+  
+  const type = getColumnValue(row, ['type', 'org type', 'organization type']);
+  if (type) org.type = String(type).trim();
+  
+  const subtype = getColumnValue(row, ['subtype', 'sub type']);
+  if (subtype) org.subtype = String(subtype).trim();
+  
+  const employeeCount = getColumnValue(row, ['employee count', 'employeecount', 'employees']);
+  if (employeeCount !== undefined && employeeCount !== null && employeeCount !== '') {
+    const count = Number(employeeCount);
+    if (!isNaN(count)) org.employeeCount = count;
+  }
+  
+  const parentCompany = getColumnValue(row, ['parent company', 'parentcompany', 'parent']);
+  if (parentCompany) org.parentCompany = String(parentCompany).trim();
+  
+  const source = getColumnValue(row, ['source', 'data source']);
+  if (source) org.source = String(source).trim();
+  
+  return org;
+}
+
+function parseCSV(text: string): UploadOrganization[] {
+  const workbook = XLSX.read(text, { type: 'string' });
+  const firstSheetName = workbook.SheetNames[0];
+  const worksheet = workbook.Sheets[firstSheetName];
+  const data = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet);
+  
+  const organizations: UploadOrganization[] = [];
+  for (const row of data) {
+    const org = parseRowToOrganization(row);
+    if (org) organizations.push(org);
+  }
+  return organizations;
+}
+
+function parseExcel(buffer: ArrayBuffer): UploadOrganization[] {
   const workbook = XLSX.read(buffer, { type: 'array' });
   const firstSheetName = workbook.SheetNames[0];
   const worksheet = workbook.Sheets[firstSheetName];
   const data = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet);
-  return data.map(row => {
-    const name = row.name || row.Name || row["Organization Name"] || Object.values(row)[0];
-    return String(name || "").trim();
-  }).filter(n => n);
+  
+  const organizations: UploadOrganization[] = [];
+  for (const row of data) {
+    const org = parseRowToOrganization(row);
+    if (org) organizations.push(org);
+  }
+  return organizations;
 }
 
 export default function Dashboard() {
@@ -77,7 +164,7 @@ export default function Dashboard() {
   const [uploadOpen, setUploadOpen] = React.useState(false);
   const [uploadPreview, setUploadPreview] = React.useState<SmartUploadPreview | null>(null);
   const [isPreviewLoading, setIsPreviewLoading] = React.useState(false);
-  const [uploadNames, setUploadNames] = React.useState<string[]>([]);
+  const [uploadOrgs, setUploadOrgs] = React.useState<UploadOrganization[]>([]);
   const [isUploading, setIsUploading] = React.useState(false);
   const [markRemovals, setMarkRemovals] = React.useState(true);
   const [overwriteExisting, setOverwriteExisting] = React.useState(false);
@@ -198,24 +285,24 @@ export default function Dashboard() {
     setUploadPreview(null);
 
     try {
-      let names: string[];
+      let orgs: UploadOrganization[];
       
       if (file.name.endsWith('.csv') || file.name.endsWith('.txt')) {
         const text = await file.text();
-        names = parseCSV(text);
+        orgs = parseCSV(text);
       } else if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls')) {
         const buffer = await file.arrayBuffer();
-        names = parseExcel(buffer);
+        orgs = parseExcel(buffer);
       } else {
         throw new Error("Unsupported file format. Please use CSV, TXT, or Excel.");
       }
 
-      if (names.length === 0) {
-        throw new Error("No organization names found in file");
+      if (orgs.length === 0) {
+        throw new Error("No organizations found in file");
       }
 
-      setUploadNames(names);
-      const preview = await previewOrganizationUpload(names);
+      setUploadOrgs(orgs);
+      const preview = await previewOrganizationUpload(orgs);
       setUploadPreview(preview);
     } catch (error) {
       toast({
@@ -236,7 +323,7 @@ export default function Dashboard() {
     setIsUploading(true);
     try {
       const shouldMarkRemovals = Boolean(markRemovals && uploadPreview && uploadPreview.notInUpload.length > 0);
-      const result = await smartUploadOrganizations(uploadNames, shouldMarkRemovals, overwriteExisting);
+      const result = await smartUploadOrganizations(uploadOrgs, shouldMarkRemovals, overwriteExisting);
       queryClient.invalidateQueries({ queryKey: ["organizations"] });
       queryClient.invalidateQueries({ queryKey: ["stats"] });
       
@@ -251,7 +338,7 @@ export default function Dashboard() {
       });
       setUploadOpen(false);
       setUploadPreview(null);
-      setUploadNames([]);
+      setUploadOrgs([]);
       setMarkRemovals(true);
       setOverwriteExisting(false);
     } catch (error) {
