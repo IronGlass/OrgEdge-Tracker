@@ -133,8 +133,17 @@ export class DbStorage implements IStorage {
 
   async createRelationshipsBulk(rels: InsertRelationship[]): Promise<Relationship[]> {
     if (rels.length === 0) return [];
-    const result = await db.insert(relationships).values(rels).returning();
-    return result;
+    
+    const BATCH_SIZE = 100;
+    const results: Relationship[] = [];
+    
+    for (let i = 0; i < rels.length; i += BATCH_SIZE) {
+      const batch = rels.slice(i, i + BATCH_SIZE);
+      const batchResult = await db.insert(relationships).values(batch).returning();
+      results.push(...batchResult);
+    }
+    
+    return results;
   }
 
   async deleteRelationshipsByGroup(group: string): Promise<number> {
