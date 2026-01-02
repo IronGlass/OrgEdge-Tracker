@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, real, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, real, timestamp, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -53,6 +53,7 @@ export const relationships = pgTable("relationships", {
   year: integer("year").notNull(),
   group: text("group", { enum: ['e-textiles', 'sustainable'] }).notNull(),
   source: text("source"),
+  needsVerification: boolean("needs_verification").notNull().default(false),
 });
 
 export const insertRelationshipSchema = createInsertSchema(relationships).omit({

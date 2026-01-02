@@ -376,10 +376,13 @@ export async function registerRoutes(
           continue;
         }
 
-        if (!orgNames.has(sourceOrg.toLowerCase())) {
+        const sourceMissing = !orgNames.has(sourceOrg.toLowerCase().trim());
+        const targetMissing = !orgNames.has(targetOrg.toLowerCase().trim());
+        
+        if (sourceMissing) {
           missingOrgs.add(sourceOrg);
         }
-        if (!orgNames.has(targetOrg.toLowerCase())) {
+        if (targetMissing) {
           missingOrgs.add(targetOrg);
         }
 
@@ -390,6 +393,7 @@ export async function registerRoutes(
           year: isNaN(year) ? new Date().getFullYear() : year,
           group: group as "e-textiles" | "sustainable",
           source: source ? source.trim() : null,
+          needsVerification: sourceMissing || targetMissing,
         });
       }
 
