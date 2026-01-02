@@ -432,6 +432,60 @@ export async function registerRoutes(
     }
   });
 
+  const updateRelationshipSchema = z.object({
+    sourceOrg: z.string().min(1, "Source organization is required"),
+    targetOrg: z.string().min(1, "Target organization is required"),
+    type: z.string().min(1, "Type is required"),
+    year: z.number().int().min(1900).max(2100),
+    source: z.string().nullable().optional(),
+    needsVerification: z.boolean().optional(),
+  });
+
+  app.put("/api/relationships/item/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      
+      const parsed = updateRelationshipSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ 
+          message: fromZodError(parsed.error).toString() 
+        });
+      }
+      
+      const updateData = {
+        sourceOrg: parsed.data.sourceOrg.trim(),
+        targetOrg: parsed.data.targetOrg.trim(),
+        type: parsed.data.type,
+        year: parsed.data.year,
+        source: parsed.data.source?.trim() || null,
+        needsVerification: parsed.data.needsVerification ?? false,
+      };
+      
+      const updated = await storage.updateRelationship(id, updateData);
+      if (!updated) {
+        return res.status(404).json({ message: "Relationship not found" });
+      }
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating relationship:", error);
+      res.status(500).json({ message: "Failed to update relationship" });
+    }
+  });
+
+  app.delete("/api/relationships/item/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const deleted = await storage.deleteRelationship(id);
+      if (!deleted) {
+        return res.status(404).json({ message: "Relationship not found" });
+      }
+      res.json({ message: "Relationship deleted" });
+    } catch (error) {
+      console.error("Error deleting relationship:", error);
+      res.status(500).json({ message: "Failed to delete relationship" });
+    }
+  });
+
   app.post("/api/pipeline/start", async (req, res) => {
     try {
       if (pipelineState.status === "running") {

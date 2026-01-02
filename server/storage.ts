@@ -150,6 +150,16 @@ export class DbStorage implements IStorage {
     const result = await db.delete(relationships).where(eq(relationships.group, group as "e-textiles" | "sustainable")).returning();
     return result.length;
   }
+
+  async updateRelationship(id: string, data: Partial<InsertRelationship>): Promise<Relationship | undefined> {
+    const result = await db.update(relationships).set(data).where(eq(relationships.id, id)).returning();
+    return result[0];
+  }
+
+  async deleteRelationship(id: string): Promise<boolean> {
+    const result = await db.delete(relationships).where(eq(relationships.id, id)).returning();
+    return result.length > 0;
+  }
 }
 
 export const storage = new DbStorage();

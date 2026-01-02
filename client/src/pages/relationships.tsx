@@ -134,6 +134,9 @@ export default function Relationships() {
   const [currentPage, setCurrentPage] = React.useState(1);
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [uploadDialogOpen, setUploadDialogOpen] = React.useState(false);
+  const [editDialogOpen, setEditDialogOpen] = React.useState(false);
+  const [editingRelationship, setEditingRelationship] = React.useState<Relationship | null>(null);
+  const [isSaving, setIsSaving] = React.useState(false);
   
   const ITEMS_PER_PAGE = 50;
   const [isUploading, setIsUploading] = React.useState(false);
@@ -262,6 +265,77 @@ export default function Relationships() {
 
   const triggerFileInput = () => {
     fileInputRef.current?.click();
+  };
+
+  const handleEditClick = (rel: Relationship) => {
+    setEditingRelationship({ ...rel });
+    setEditDialogOpen(true);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingRelationship) return;
+    setIsSaving(true);
+    
+    try {
+      const response = await fetch(`/api/relationships/item/${editingRelationship.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceOrg: editingRelationship.sourceOrg,
+          targetOrg: editingRelationship.targetOrg,
+          type: editingRelationship.type,
+          year: editingRelationship.year,
+          source: editingRelationship.source,
+          needsVerification: false,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to update relationship");
+      }
+
+      toast({
+        title: "Relationship Updated",
+        description: "The relationship has been saved successfully.",
+      });
+
+      setEditDialogOpen(false);
+      setEditingRelationship(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/relationships", activeGroup] });
+    } catch (error) {
+      toast({
+        title: "Update Failed",
+        description: error instanceof Error ? error.message : "Could not update the relationship",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDeleteRelationship = async (id: string) => {
+    try {
+      const response = await fetch(`/api/relationships/item/${id}`, {
+        method: "DELETE",
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to delete relationship");
+      }
+
+      toast({
+        title: "Relationship Deleted",
+        description: "The relationship has been removed.",
+      });
+
+      queryClient.invalidateQueries({ queryKey: ["/api/relationships", activeGroup] });
+    } catch (error) {
+      toast({
+        title: "Delete Failed",
+        description: error instanceof Error ? error.message : "Could not delete the relationship",
+        variant: "destructive",
+      });
+    }
   };
 
   return (
@@ -596,11 +670,11 @@ export default function Relationships() {
                                 </Button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
-                                <DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => handleEditClick(rel)}>
                                   <Pencil className="mr-2 h-4 w-4" />
                                   Edit
                                 </DropdownMenuItem>
-                                <DropdownMenuItem className="text-destructive">
+                                <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteRelationship(rel.id)}>
                                   <Trash2 className="mr-2 h-4 w-4" />
                                   Delete
                                 </DropdownMenuItem>
@@ -784,11 +858,11 @@ export default function Relationships() {
                                 </Button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
-                                <DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => handleEditClick(rel)}>
                                   <Pencil className="mr-2 h-4 w-4" />
                                   Edit
                                 </DropdownMenuItem>
-                                <DropdownMenuItem className="text-destructive">
+                                <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteRelationship(rel.id)}>
                                   <Trash2 className="mr-2 h-4 w-4" />
                                   Delete
                                 </DropdownMenuItem>
@@ -837,6 +911,106 @@ export default function Relationships() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>Edit Relationship</DialogTitle>
+            <DialogDescription>
+              Make changes to this relationship. Click save when done.
+            </DialogDescription>
+          </DialogHeader>
+          {editingRelationship && (
+            <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="edit-source-org" className="text-right">
+                  Source Org
+                </Label>
+                <Input
+                  id="edit-source-org"
+                  value={editingRelationship.sourceOrg}
+                  onChange={(e) => setEditingRelationship({ ...editingRelationship, sourceOrg: e.target.value })}
+                  className="col-span-3"
+                  data-testid="input-edit-source-org"
+                />
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="edit-target-org" className="text-right">
+                  Target Org
+                </Label>
+                <Input
+                  id="edit-target-org"
+                  value={editingRelationship.targetOrg}
+                  onChange={(e) => setEditingRelationship({ ...editingRelationship, targetOrg: e.target.value })}
+                  className="col-span-3"
+                  data-testid="input-edit-target-org"
+                />
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="edit-rel-type" className="text-right">
+                  Type
+                </Label>
+                <Select
+                  value={editingRelationship.type}
+                  onValueChange={(v) => setEditingRelationship({ ...editingRelationship, type: v })}
+                >
+                  <SelectTrigger className="col-span-3" data-testid="select-edit-relationship-type">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Research Partnership">Research Partnership</SelectItem>
+                    <SelectItem value="Collaboration">Collaboration</SelectItem>
+                    <SelectItem value="Certification">Certification</SelectItem>
+                    <SelectItem value="Membership">Membership</SelectItem>
+                    <SelectItem value="Funding">Funding</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="edit-year" className="text-right">
+                  Year
+                </Label>
+                <Input
+                  id="edit-year"
+                  type="number"
+                  value={editingRelationship.year}
+                  onChange={(e) => setEditingRelationship({ ...editingRelationship, year: parseInt(e.target.value) || 0 })}
+                  className="col-span-3"
+                  data-testid="input-edit-year"
+                />
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="edit-source" className="text-right">
+                  Data Source
+                </Label>
+                <Input
+                  id="edit-source"
+                  value={editingRelationship.source || ""}
+                  onChange={(e) => setEditingRelationship({ ...editingRelationship, source: e.target.value || null })}
+                  className="col-span-3"
+                  placeholder="e.g., Conference 2023"
+                  data-testid="input-edit-source"
+                />
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditDialogOpen(false)} data-testid="button-cancel-edit">
+              Cancel
+            </Button>
+            <Button onClick={handleSaveEdit} disabled={isSaving} data-testid="button-save-edit">
+              {isSaving ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                "Save Changes"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
