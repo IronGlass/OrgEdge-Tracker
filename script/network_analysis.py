@@ -48,6 +48,53 @@ def is_usa_country(country: str) -> bool:
         return True
     return country.lower().strip() in USA_COUNTRY_VARIANTS
 
+def compute_spectral_layout_for_components(G):
+    """
+    Compute spectral layout for disconnected graphs by laying out each component
+    separately and arranging them in a grid pattern to avoid overlap.
+    """
+    import math
+    
+    if G.number_of_nodes() == 0:
+        return {}
+    
+    components = list(nx.connected_components(G))
+    num_components = len(components)
+    
+    if num_components == 1:
+        return nx.spectral_layout(G, scale=2)
+    
+    components = sorted(components, key=len, reverse=True)
+    
+    cols = math.ceil(math.sqrt(num_components))
+    rows = math.ceil(num_components / cols)
+    
+    spacing = 5.0
+    
+    pos = {}
+    for idx, component in enumerate(components):
+        subgraph = G.subgraph(component)
+        
+        if len(component) < 3:
+            sub_pos = nx.spring_layout(subgraph, scale=1, seed=42)
+        else:
+            try:
+                sub_pos = nx.spectral_layout(subgraph, scale=1)
+            except Exception as e:
+                print(f"Spectral layout failed for component of size {len(component)}: {e}", file=sys.stderr)
+                sub_pos = nx.spring_layout(subgraph, scale=1, seed=42)
+        
+        row = idx // cols
+        col = idx % cols
+        
+        offset_x = col * spacing
+        offset_y = -row * spacing
+        
+        for node, (x, y) in sub_pos.items():
+            pos[node] = (x + offset_x, y + offset_y)
+    
+    return pos
+
 def get_db_connection():
     """Get database connection from DATABASE_URL env variable."""
     db_url = os.environ.get("DATABASE_URL")
@@ -364,10 +411,11 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
         if layout == "spring":
             pos = nx.spring_layout(G, k=2, iterations=100, seed=42, scale=2)
         elif layout == "spectral":
-            pos = nx.spectral_layout(G, scale=2)
+            pos = compute_spectral_layout_for_components(G)
         else:
             pos = nx.kamada_kawai_layout(G, scale=2)
-    except:
+    except Exception as e:
+        print(f"Layout error: {e}", file=sys.stderr)
         pos = nx.spring_layout(G, k=2, iterations=100, seed=42, scale=2)
     
     node_colors = []
