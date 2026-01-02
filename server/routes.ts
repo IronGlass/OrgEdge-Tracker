@@ -439,8 +439,6 @@ export async function registerRoutes(
     type: z.string().min(1, "Type is required"),
     year: z.number().int().min(1900).max(2100),
     source: z.string().nullable().optional(),
-    sourceNeedsVerification: z.boolean().optional(),
-    targetNeedsVerification: z.boolean().optional(),
   });
 
   app.put("/api/relationships/item/:id", async (req, res) => {
@@ -454,14 +452,22 @@ export async function registerRoutes(
         });
       }
       
+      const sourceOrgName = parsed.data.sourceOrg.trim();
+      const targetOrgName = parsed.data.targetOrg.trim();
+      
+      const [sourceOrgExists, targetOrgExists] = await Promise.all([
+        storage.getOrganizationByName(sourceOrgName),
+        storage.getOrganizationByName(targetOrgName),
+      ]);
+      
       const updateData = {
-        sourceOrg: parsed.data.sourceOrg.trim(),
-        targetOrg: parsed.data.targetOrg.trim(),
+        sourceOrg: sourceOrgName,
+        targetOrg: targetOrgName,
         type: parsed.data.type,
         year: parsed.data.year,
         source: parsed.data.source?.trim() || null,
-        sourceNeedsVerification: parsed.data.sourceNeedsVerification ?? false,
-        targetNeedsVerification: parsed.data.targetNeedsVerification ?? false,
+        sourceNeedsVerification: !sourceOrgExists,
+        targetNeedsVerification: !targetOrgExists,
       };
       
       const updated = await storage.updateRelationship(id, updateData);
