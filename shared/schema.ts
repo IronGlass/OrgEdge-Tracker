@@ -53,7 +53,8 @@ export const relationships = pgTable("relationships", {
   year: integer("year").notNull(),
   group: text("group", { enum: ['e-textiles', 'sustainable'] }).notNull(),
   source: text("source"),
-  needsVerification: boolean("needs_verification").notNull().default(false),
+  sourceNeedsVerification: boolean("source_needs_verification").notNull().default(false),
+  targetNeedsVerification: boolean("target_needs_verification").notNull().default(false),
 });
 
 export const insertRelationshipSchema = createInsertSchema(relationships).omit({

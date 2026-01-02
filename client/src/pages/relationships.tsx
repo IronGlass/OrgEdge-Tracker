@@ -71,7 +71,8 @@ interface Relationship {
   year: number;
   source: string | null;
   group: string;
-  needsVerification: boolean;
+  sourceNeedsVerification: boolean;
+  targetNeedsVerification: boolean;
 }
 
 const relationshipTypes = ["All Types", "Research Partnership", "Collaboration", "Certification", "Membership", "Funding"];
@@ -164,11 +165,11 @@ export default function Relationships() {
       rel.sourceOrg.toLowerCase().includes(searchTerm.toLowerCase()) ||
       rel.targetOrg.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesType = typeFilter === "All Types" || rel.type === typeFilter;
-    const matchesVerification = !showOnlyNeedsVerification || rel.needsVerification;
+    const matchesVerification = !showOnlyNeedsVerification || rel.sourceNeedsVerification || rel.targetNeedsVerification;
     return matchesSearch && matchesType && matchesVerification;
   });
 
-  const needsVerificationCount = groupRelationships.filter((r) => r.needsVerification).length;
+  const needsVerificationCount = groupRelationships.filter((r) => r.sourceNeedsVerification || r.targetNeedsVerification).length;
 
   const stats = {
     total: groupRelationships.length,
@@ -286,7 +287,8 @@ export default function Relationships() {
           type: editingRelationship.type,
           year: editingRelationship.year,
           source: editingRelationship.source,
-          needsVerification: false,
+          sourceNeedsVerification: false,
+          targetNeedsVerification: false,
         }),
       });
 
@@ -647,14 +649,19 @@ export default function Relationships() {
                     </TableHeader>
                     <TableBody>
                       {paginatedRelationships.map((rel) => (
-                        <TableRow key={rel.id} data-testid={`row-relationship-${rel.id}`} className={rel.needsVerification ? "bg-amber-50" : ""}>
+                        <TableRow key={rel.id} data-testid={`row-relationship-${rel.id}`} className={(rel.sourceNeedsVerification || rel.targetNeedsVerification) ? "bg-amber-50" : ""}>
                           <TableCell className="font-medium">
                             <span className="flex items-center gap-2">
-                              {rel.needsVerification && <AlertCircle className="h-4 w-4 text-amber-500" />}
-                              {rel.sourceOrg}
+                              {rel.sourceNeedsVerification && <AlertCircle className="h-4 w-4 text-amber-500" />}
+                              <span className={rel.sourceNeedsVerification ? "text-amber-700 font-semibold" : ""}>{rel.sourceOrg}</span>
                             </span>
                           </TableCell>
-                          <TableCell>{rel.targetOrg}</TableCell>
+                          <TableCell>
+                            <span className="flex items-center gap-2">
+                              {rel.targetNeedsVerification && <AlertCircle className="h-4 w-4 text-amber-500" />}
+                              <span className={rel.targetNeedsVerification ? "text-amber-700 font-semibold" : ""}>{rel.targetOrg}</span>
+                            </span>
+                          </TableCell>
                           <TableCell>
                             <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">
                               {rel.type}

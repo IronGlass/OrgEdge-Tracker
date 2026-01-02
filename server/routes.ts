@@ -393,7 +393,8 @@ export async function registerRoutes(
           year: isNaN(year) ? new Date().getFullYear() : year,
           group: group as "e-textiles" | "sustainable",
           source: source ? source.trim() : null,
-          needsVerification: sourceMissing || targetMissing,
+          sourceNeedsVerification: sourceMissing,
+          targetNeedsVerification: targetMissing,
         });
       }
 
@@ -438,7 +439,8 @@ export async function registerRoutes(
     type: z.string().min(1, "Type is required"),
     year: z.number().int().min(1900).max(2100),
     source: z.string().nullable().optional(),
-    needsVerification: z.boolean().optional(),
+    sourceNeedsVerification: z.boolean().optional(),
+    targetNeedsVerification: z.boolean().optional(),
   });
 
   app.put("/api/relationships/item/:id", async (req, res) => {
@@ -458,7 +460,8 @@ export async function registerRoutes(
         type: parsed.data.type,
         year: parsed.data.year,
         source: parsed.data.source?.trim() || null,
-        needsVerification: parsed.data.needsVerification ?? false,
+        sourceNeedsVerification: parsed.data.sourceNeedsVerification ?? false,
+        targetNeedsVerification: parsed.data.targetNeedsVerification ?? false,
       };
       
       const updated = await storage.updateRelationship(id, updateData);
