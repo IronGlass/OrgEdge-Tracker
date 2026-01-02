@@ -42,6 +42,7 @@ import {
   Leaf,
   Loader2,
   AlertTriangle,
+  AlertCircle,
   FileSpreadsheet,
   ChevronLeft,
   ChevronRight,
@@ -70,6 +71,7 @@ interface Relationship {
   year: number;
   source: string | null;
   group: string;
+  needsVerification: boolean;
 }
 
 const relationshipTypes = ["All Types", "Research Partnership", "Collaboration", "Certification", "Membership", "Funding"];
@@ -128,6 +130,7 @@ export default function Relationships() {
   const [activeGroup, setActiveGroup] = React.useState<GroupType>("e-textiles");
   const [searchTerm, setSearchTerm] = React.useState("");
   const [typeFilter, setTypeFilter] = React.useState("All Types");
+  const [showOnlyNeedsVerification, setShowOnlyNeedsVerification] = React.useState(false);
   const [currentPage, setCurrentPage] = React.useState(1);
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [uploadDialogOpen, setUploadDialogOpen] = React.useState(false);
@@ -158,8 +161,11 @@ export default function Relationships() {
       rel.sourceOrg.toLowerCase().includes(searchTerm.toLowerCase()) ||
       rel.targetOrg.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesType = typeFilter === "All Types" || rel.type === typeFilter;
-    return matchesSearch && matchesType;
+    const matchesVerification = !showOnlyNeedsVerification || rel.needsVerification;
+    return matchesSearch && matchesType && matchesVerification;
   });
+
+  const needsVerificationCount = groupRelationships.filter((r) => r.needsVerification).length;
 
   const stats = {
     total: groupRelationships.length,
@@ -176,7 +182,7 @@ export default function Relationships() {
 
   React.useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, typeFilter, activeGroup]);
+  }, [searchTerm, typeFilter, activeGroup, showOnlyNeedsVerification]);
 
   const handleFileUpload = async (file: File) => {
     setIsUploading(true);
@@ -527,6 +533,18 @@ export default function Relationships() {
                       ))}
                     </SelectContent>
                   </Select>
+                  {needsVerificationCount > 0 && (
+                    <Button
+                      variant={showOnlyNeedsVerification ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setShowOnlyNeedsVerification(!showOnlyNeedsVerification)}
+                      className="flex items-center gap-2"
+                      data-testid="button-filter-verification-e-textiles"
+                    >
+                      <AlertCircle className="h-4 w-4" />
+                      Needs Review ({needsVerificationCount})
+                    </Button>
+                  )}
                 </div>
               </div>
             </CardHeader>
@@ -555,8 +573,13 @@ export default function Relationships() {
                     </TableHeader>
                     <TableBody>
                       {paginatedRelationships.map((rel) => (
-                        <TableRow key={rel.id} data-testid={`row-relationship-${rel.id}`}>
-                          <TableCell className="font-medium">{rel.sourceOrg}</TableCell>
+                        <TableRow key={rel.id} data-testid={`row-relationship-${rel.id}`} className={rel.needsVerification ? "bg-amber-50" : ""}>
+                          <TableCell className="font-medium">
+                            <span className="flex items-center gap-2">
+                              {rel.needsVerification && <AlertCircle className="h-4 w-4 text-amber-500" />}
+                              {rel.sourceOrg}
+                            </span>
+                          </TableCell>
                           <TableCell>{rel.targetOrg}</TableCell>
                           <TableCell>
                             <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">
@@ -703,6 +726,18 @@ export default function Relationships() {
                       ))}
                     </SelectContent>
                   </Select>
+                  {needsVerificationCount > 0 && (
+                    <Button
+                      variant={showOnlyNeedsVerification ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setShowOnlyNeedsVerification(!showOnlyNeedsVerification)}
+                      className="flex items-center gap-2"
+                      data-testid="button-filter-verification-sustainable"
+                    >
+                      <AlertCircle className="h-4 w-4" />
+                      Needs Review ({needsVerificationCount})
+                    </Button>
+                  )}
                 </div>
               </div>
             </CardHeader>
