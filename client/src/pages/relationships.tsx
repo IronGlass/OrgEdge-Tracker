@@ -137,6 +137,7 @@ export default function Relationships() {
   const [uploadDialogOpen, setUploadDialogOpen] = React.useState(false);
   const [editDialogOpen, setEditDialogOpen] = React.useState(false);
   const [editingRelationship, setEditingRelationship] = React.useState<Relationship | null>(null);
+  const [originalRelationship, setOriginalRelationship] = React.useState<Relationship | null>(null);
   const [isSaving, setIsSaving] = React.useState(false);
   
   const ITEMS_PER_PAGE = 50;
@@ -269,13 +270,17 @@ export default function Relationships() {
   };
 
   const handleEditClick = (rel: Relationship) => {
+    setOriginalRelationship({ ...rel });
     setEditingRelationship({ ...rel });
     setEditDialogOpen(true);
   };
 
   const handleSaveEdit = async () => {
-    if (!editingRelationship) return;
+    if (!editingRelationship || !originalRelationship) return;
     setIsSaving(true);
+    
+    const sourceOrgChanged = editingRelationship.sourceOrg.trim() !== originalRelationship.sourceOrg.trim();
+    const targetOrgChanged = editingRelationship.targetOrg.trim() !== originalRelationship.targetOrg.trim();
     
     try {
       const response = await fetch(`/api/relationships/item/${editingRelationship.id}`, {
@@ -287,8 +292,8 @@ export default function Relationships() {
           type: editingRelationship.type,
           year: editingRelationship.year,
           source: editingRelationship.source,
-          sourceNeedsVerification: false,
-          targetNeedsVerification: false,
+          sourceNeedsVerification: sourceOrgChanged ? false : editingRelationship.sourceNeedsVerification,
+          targetNeedsVerification: targetOrgChanged ? false : editingRelationship.targetNeedsVerification,
         }),
       });
 
