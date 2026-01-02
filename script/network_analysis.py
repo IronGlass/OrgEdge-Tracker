@@ -28,6 +28,13 @@ type_colors = {
     "Unknown": "#009e74",
 }
 
+edge_type_colors = {
+    "Conference": "#009e74",
+    "Membership": "#56b3e9",
+    "Article": "#cc79a7",
+    "Grant": "#e69f00",
+}
+
 INTERNATIONAL_GREY = "#9CA3AF"
 
 USA_COUNTRY_VARIANTS = {
@@ -424,21 +431,22 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     else:
         node_colors = ["#3B82F6"] * G.number_of_nodes()
     
-    nx.draw_networkx_edges(G, pos, ax=ax, edge_color='#CBD5E1', width=1.5, alpha=0.7)
+    edge_colors = [edge_type_colors.get(G.edges[e].get('type', 'Conference'), '#CBD5E1') for e in G.edges()]
+    nx.draw_networkx_edges(G, pos, ax=ax, edge_color=edge_colors, width=1.5, alpha=0.7)
     
-    nx.draw_networkx_nodes(G, pos, ax=ax, node_color=node_colors, node_size=800, 
-                           edgecolors='white', linewidths=2)
-    
-    degrees = dict(G.degree())
-    top_20_nodes = sorted(degrees.keys(), key=lambda x: degrees[x], reverse=True)[:20]
-    labels = {node: node if len(node) <= 15 else node[:12] + "..." for node in top_20_nodes}
-    nx.draw_networkx_labels(G, pos, labels, ax=ax, font_size=8, font_weight='bold')
+    nx.draw_networkx_nodes(G, pos, ax=ax, node_color=node_colors, node_size=200, 
+                           edgecolors='white', linewidths=1)
     
     if legend_entries and color_by != "year":
         legend_handles = [plt.Line2D([0], [0], marker='o', color='w', 
                                       markerfacecolor=color, markersize=10, label=label)
                           for label, color in legend_entries.items()]
-        ax.legend(handles=legend_handles, loc='upper left', framealpha=0.9)
+        node_legend = ax.legend(handles=legend_handles, loc='upper left', framealpha=0.9, title="Node Types")
+        ax.add_artist(node_legend)
+    
+    edge_legend_handles = [plt.Line2D([0], [0], color=color, linewidth=2, label=label)
+                           for label, color in edge_type_colors.items()]
+    ax.legend(handles=edge_legend_handles, loc='upper right', framealpha=0.9, title="Edge Types")
     
     sector_title = sector.replace("-", " ").title()
     intl_suffix = " (International: Grey)" if grey_international else ""
