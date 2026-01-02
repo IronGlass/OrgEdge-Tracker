@@ -75,7 +75,6 @@ interface Relationship {
   targetNeedsVerification: boolean;
 }
 
-const relationshipTypes = ["All Types", "Research Partnership", "Collaboration", "Certification", "Membership", "Funding"];
 
 type GroupType = "e-textiles" | "sustainable";
 
@@ -160,6 +159,11 @@ export default function Relationships() {
   });
 
   const groupRelationships = relationships;
+
+  const relationshipTypes = React.useMemo(() => {
+    const uniqueTypes = Array.from(new Set(groupRelationships.map(r => r.type))).sort();
+    return ["All Types", ...uniqueTypes];
+  }, [groupRelationships]);
 
   const filteredRelationships = groupRelationships.filter((rel) => {
     const matchesSearch =
@@ -364,7 +368,7 @@ export default function Relationships() {
         </div>
       </div>
 
-      <Tabs value={activeGroup} onValueChange={(v) => setActiveGroup(v as GroupType)} className="w-full">
+      <Tabs value={activeGroup} onValueChange={(v) => { setActiveGroup(v as GroupType); setTypeFilter("All Types"); }} className="w-full">
         <div className="flex items-center justify-between mb-4">
           <TabsList>
             <TabsTrigger value="e-textiles" className="gap-2" data-testid="tab-e-textiles">
