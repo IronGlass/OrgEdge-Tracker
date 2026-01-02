@@ -70,6 +70,12 @@ const edgeSourceOptions = [
   { value: "Grant", label: "Grant" },
 ];
 
+const layoutOptions = [
+  { value: "kamada_kawai", label: "Kamada-Kawai" },
+  { value: "spring", label: "Spring" },
+  { value: "spectral", label: "Spectral" },
+];
+
 export default function Networks() {
   const { toast } = useToast();
   const [sector, setSector] = React.useState<SectorType>("e-textiles");
@@ -80,6 +86,7 @@ export default function Networks() {
   const [selectedEdgeSources, setSelectedEdgeSources] = React.useState<string[]>(
     edgeSourceOptions.map(opt => opt.value)
   );
+  const [layout, setLayout] = React.useState("kamada_kawai");
   const [isAnalyzing, setIsAnalyzing] = React.useState(false);
   const [metrics, setMetrics] = React.useState<NetworkMetrics | null>(null);
   const [graphImage, setGraphImage] = React.useState<string | null>(null);
@@ -116,6 +123,7 @@ export default function Networks() {
             colorBy,
             greyInternational,
             edgeTypes: selectedEdgeSources,
+            layout,
           }),
         }),
       ]);
@@ -364,6 +372,33 @@ export default function Networks() {
               ))}
               <p className="text-xs text-muted-foreground pt-2">
                 Select which relationship types to include in analysis
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Share2 className="w-4 h-4" />
+                Graph Layout
+              </CardTitle>
+              <CardDescription>Choose how nodes are arranged</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Select value={layout} onValueChange={setLayout}>
+                <SelectTrigger data-testid="select-layout">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {layoutOptions.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Different layouts reveal different network patterns
               </p>
             </CardContent>
           </Card>

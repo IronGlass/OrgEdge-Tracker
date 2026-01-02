@@ -338,7 +338,7 @@ def analyze_network(sector: str, year_start: int, year_end: int, edge_types: lis
         "nodeLevel": node_metrics,
     }
 
-def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "type", grey_international: bool = False, edge_types: list = None) -> bytes:
+def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "type", grey_international: bool = False, edge_types: list = None, layout: str = "kamada_kawai") -> bytes:
     """Render network graph as PNG image with colored nodes."""
     relationships = fetch_relationships(sector, year_start, year_end, edge_types)
     G = build_graph(relationships)
@@ -361,9 +361,14 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     fig, ax = plt.subplots(figsize=(14, 10))
     
     try:
-        pos = nx.kamada_kawai_layout(G, scale=2)
+        if layout == "spring":
+            pos = nx.spring_layout(G, k=2, iterations=100, seed=42, scale=2)
+        elif layout == "spectral":
+            pos = nx.spectral_layout(G, scale=2)
+        else:
+            pos = nx.kamada_kawai_layout(G, scale=2)
     except:
-        pos = nx.spring_layout(G, k=5, iterations=200, seed=42, scale=2)
+        pos = nx.spring_layout(G, k=2, iterations=100, seed=42, scale=2)
     
     node_colors = []
     legend_entries = {}
@@ -576,8 +581,9 @@ def main():
         color_by = sys.argv[5] if len(sys.argv) > 5 else "type"
         grey_international = sys.argv[6].lower() == "true" if len(sys.argv) > 6 else False
         edge_types = parse_edge_types(sys.argv[7]) if len(sys.argv) > 7 else None
+        layout = sys.argv[8] if len(sys.argv) > 8 else "kamada_kawai"
         
-        png_data = render_graph(sector, year_start, year_end, color_by, grey_international, edge_types)
+        png_data = render_graph(sector, year_start, year_end, color_by, grey_international, edge_types, layout)
         sys.stdout.buffer.write(png_data)
 
 if __name__ == "__main__":

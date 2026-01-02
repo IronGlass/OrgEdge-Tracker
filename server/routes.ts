@@ -684,7 +684,7 @@ export async function registerRoutes(
 
   app.post("/api/network/graph", async (req, res) => {
     try {
-      const { sector, yearStart, yearEnd, colorBy, greyInternational, edgeTypes } = req.body;
+      const { sector, yearStart, yearEnd, colorBy, greyInternational, edgeTypes, layout } = req.body;
       const edgeTypesArg = !Array.isArray(edgeTypes) ? "all" : edgeTypes.length === 0 ? "none" : edgeTypes.join(",");
       
       const pythonProcess = spawn("python", [
@@ -696,6 +696,7 @@ export async function registerRoutes(
         colorBy || "type",
         greyInternational ? "true" : "false",
         edgeTypesArg,
+        layout || "kamada_kawai",
       ], {
         cwd: process.cwd(),
         env: process.env,
