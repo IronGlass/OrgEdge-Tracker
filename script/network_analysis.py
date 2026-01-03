@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 import matplotlib.cm as cm
 import networkx as nx
 from networkx.algorithms import community
-from fa2_modified import ForceAtlas2
+from networkx.drawing.nx_pydot import graphviz_layout
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 import psycopg2
@@ -380,26 +380,12 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     
     fig, ax = plt.subplots(figsize=(14, 10))
     
-    # Use ForceAtlas2 layout algorithm
-    layout_algorithm = "ForceAtlas2"
+    # Use graphviz sfdp layout algorithm (good for large networks)
+    layout_algorithm = "sfdp (Graphviz)"
     try:
-        forceatlas2 = ForceAtlas2(
-            outboundAttractionDistribution=True,
-            linLogMode=False,
-            adjustSizes=False,
-            edgeWeightInfluence=1.0,
-            jitterTolerance=1.0,
-            barnesHutOptimize=True,
-            barnesHutTheta=1.2,
-            multiThreaded=False,
-            scalingRatio=2.0,
-            strongGravityMode=False,
-            gravity=1.0,
-            verbose=False
-        )
-        pos = forceatlas2.forceatlas2_networkx_layout(G, pos=None, iterations=2000)
+        pos = graphviz_layout(G, prog='sfdp')
     except Exception as e:
-        # Fallback to spring_layout if ForceAtlas2 fails
+        # Fallback to spring_layout if graphviz fails
         layout_algorithm = "Spring Layout"
         pos = nx.spring_layout(G, k=5, iterations=200, seed=42, scale=2)
     
