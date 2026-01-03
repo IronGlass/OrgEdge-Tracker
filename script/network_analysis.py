@@ -412,6 +412,8 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
             pos = nx.spring_layout(G, k=2, iterations=100, seed=42, scale=2)
         elif layout == "spectral":
             pos = compute_spectral_layout_for_components(G)
+        elif layout == "arf":
+            pos = nx.arf_layout(G, seed=42)
         else:
             pos = nx.kamada_kawai_layout(G, scale=2)
     except Exception as e:
@@ -540,6 +542,8 @@ def render_component_graph(G, component_nodes, component_idx: int, total_compone
                     pos = nx.spring_layout(subgraph, k=3, iterations=100, seed=42, scale=2)
             else:
                 pos = nx.spring_layout(subgraph, k=3, iterations=100, seed=42, scale=2)
+        elif layout == "arf":
+            pos = nx.arf_layout(subgraph, seed=42)
         else:
             pos = nx.kamada_kawai_layout(subgraph, scale=2)
     except Exception as e:
@@ -672,6 +676,8 @@ def render_graph_from_existing(G, sector: str, year_start: int, year_end: int, c
             pos = nx.spring_layout(G, k=2, iterations=100, seed=42, scale=2)
         elif layout == "spectral":
             pos = compute_spectral_layout_for_components(G)
+        elif layout == "arf":
+            pos = nx.arf_layout(G, seed=42)
         else:
             pos = nx.kamada_kawai_layout(G, scale=2)
     except Exception as e:
@@ -827,6 +833,41 @@ def render_graphs_with_components(sector: str, year_start: int, year_end: int, c
     
     return graphs
 
+def render_single_component(sector: str, year_start: int, year_end: int, component_idx: int,
+                             color_by: str = "type", grey_international: bool = False,
+                             edge_types: list = None, layout: str = "kamada_kawai") -> dict:
+    """Render a single component graph by index. Returns dict with image data and metadata."""
+    relationships = fetch_relationships(sector, year_start, year_end, edge_types)
+    G = build_graph(relationships)
+    
+    if G.number_of_nodes() == 0:
+        return {"error": "No data found", "total_components": 0}
+    
+    components = list(nx.connected_components(G))
+    components = sorted(components, key=len, reverse=True)
+    total_components = len(components)
+    
+    if component_idx < 1 or component_idx > total_components:
+        return {"error": f"Invalid component index. Must be 1-{total_components}", "total_components": total_components}
+    
+    component = components[component_idx - 1]
+    component_data = render_component_graph(
+        G, component, component_idx, total_components,
+        color_by, grey_international, layout,
+        sector, year_start, year_end
+    )
+    
+    if component_data:
+        return {
+            "type": "component",
+            "title": f"Component {component_idx} of {total_components} ({len(component)} nodes)",
+            "image": base64.b64encode(component_data).decode('utf-8'),
+            "total_components": total_components,
+            "component_idx": component_idx
+        }
+    else:
+        return {"error": "Failed to render component", "total_components": total_components}
+
 def export_to_excel(metrics: dict, sector: str, year_start: int, year_end: int) -> bytes:
     """Export metrics to Excel file."""
     wb = openpyxl.Workbook()
@@ -956,6 +997,19 @@ def main():
         
         graphs = render_graphs_with_components(sector, year_start, year_end, color_by, grey_international, edge_types, layout)
         print(json.dumps(graphs))
+    
+    elif command == "render_component":
+        sector = sys.argv[2] if len(sys.argv) > 2 else "e-textiles"
+        year_start = int(sys.argv[3]) if len(sys.argv) > 3 else 2018
+        year_end = int(sys.argv[4]) if len(sys.argv) > 4 else 2024
+        component_idx = int(sys.argv[5]) if len(sys.argv) > 5 else 1
+        color_by = sys.argv[6] if len(sys.argv) > 6 else "type"
+        grey_international = sys.argv[7].lower() == "true" if len(sys.argv) > 7 else False
+        edge_types = parse_edge_types(sys.argv[8]) if len(sys.argv) > 8 else None
+        layout = sys.argv[9] if len(sys.argv) > 9 else "kamada_kawai"
+        
+        result = render_single_component(sector, year_start, year_end, component_idx, color_by, grey_international, edge_types, layout)
+        print(json.dumps(result))
 
 if __name__ == "__main__":
     main()

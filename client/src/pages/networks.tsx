@@ -82,6 +82,7 @@ const layoutOptions = [
   { value: "kamada_kawai", label: "Kamada-Kawai" },
   { value: "spring", label: "Spring" },
   { value: "spectral", label: "Spectral" },
+  { value: "arf", label: "ARF (Attractive-Repulsive)" },
 ];
 
 export default function Networks() {
@@ -99,6 +100,8 @@ export default function Networks() {
   const [metrics, setMetrics] = React.useState<NetworkMetrics | null>(null);
   const [graphSlides, setGraphSlides] = React.useState<GraphSlide[]>([]);
   const [currentSlide, setCurrentSlide] = React.useState(0);
+  const [isGeneratingComponents, setIsGeneratingComponents] = React.useState(false);
+  const [componentProgress, setComponentProgress] = React.useState({ current: 0, total: 0 });
 
   const toggleEdgeSource = (value: string) => {
     setSelectedEdgeSources(prev => 
@@ -176,6 +179,71 @@ export default function Networks() {
   const prevSlide = () => {
     if (graphSlides.length === 0) return;
     setCurrentSlide((prev) => (prev - 1 + graphSlides.length) % graphSlides.length);
+  };
+
+  const handleGenerateComponents = async () => {
+    if (!metrics || metrics.networkLevel.numComponents <= 1) {
+      toast({
+        title: "No Components",
+        description: "The network has only one component - already showing it.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsGeneratingComponents(true);
+    const totalComponents = metrics.networkLevel.numComponents;
+    const existingComponentCount = graphSlides.filter(s => s.type === "component").length;
+    const componentsToGenerate = totalComponents - existingComponentCount;
+    setComponentProgress({ current: 0, total: componentsToGenerate });
+
+    let generated = 0;
+    try {
+      for (let i = existingComponentCount + 1; i <= totalComponents; i++) {
+        generated++;
+        setComponentProgress({ current: generated, total: componentsToGenerate });
+        
+        const response = await fetch("/api/network/component", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sector,
+            yearStart: parseInt(yearStart),
+            yearEnd: parseInt(yearEnd),
+            componentIdx: i,
+            colorBy,
+            greyInternational,
+            edgeTypes: selectedEdgeSources,
+            layout,
+          }),
+        });
+
+        if (response.ok) {
+          const componentData = await response.json();
+          if (componentData.image) {
+            setGraphSlides(prev => [...prev, {
+              type: componentData.type,
+              title: componentData.title,
+              image: componentData.image,
+            }]);
+          }
+        }
+      }
+
+      toast({
+        title: "Components Generated",
+        description: `Generated ${componentsToGenerate} additional component graphs.`,
+      });
+    } catch (error) {
+      toast({
+        title: "Generation Failed",
+        description: "Could not generate all component graphs.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsGeneratingComponents(false);
+      setComponentProgress({ current: 0, total: 0 });
+    }
   };
 
   const handleExportExcel = async () => {
@@ -557,6 +625,28 @@ export default function Networks() {
                           />
                         ))}
                       </div>
+                      {metrics && metrics.networkLevel.numComponents > 1 && !isGeneratingComponents && graphSlides.filter(s => s.type === "component").length < metrics.networkLevel.numComponents && (
+                        <div className="flex justify-center pt-4 border-t">
+                          <Button
+                            onClick={handleGenerateComponents}
+                            disabled={isGeneratingComponents}
+                            variant="secondary"
+                            data-testid="button-generate-components"
+                          >
+                            {isGeneratingComponents ? (
+                              <>
+                                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                                Generating Component {componentProgress.current} of {componentProgress.total}...
+                              </>
+                            ) : (
+                              <>
+                                <GitBranch className="w-4 h-4 mr-2" />
+                                Generate {metrics.networkLevel.numComponents - graphSlides.filter(s => s.type === "component").length} Remaining Component Graphs
+                              </>
+                            )}
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </CardContent>

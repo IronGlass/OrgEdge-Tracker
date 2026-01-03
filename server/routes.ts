@@ -795,6 +795,70 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/network/component", async (req, res) => {
+    try {
+      const { sector, yearStart, yearEnd, componentIdx, colorBy, greyInternational, edgeTypes, layout } = req.body;
+      const edgeTypesArg = !Array.isArray(edgeTypes) ? "all" : edgeTypes.length === 0 ? "none" : edgeTypes.join(",");
+      
+      const pythonProcess = spawn("python", [
+        "script/network_analysis.py",
+        "render_component",
+        sector || "e-textiles",
+        String(yearStart || 2018),
+        String(yearEnd || 2024),
+        String(componentIdx || 1),
+        colorBy || "type",
+        greyInternational ? "true" : "false",
+        edgeTypesArg,
+        layout || "kamada_kawai",
+      ], {
+        cwd: process.cwd(),
+        env: process.env,
+      });
+
+      let output = "";
+      let errorOutput = "";
+
+      pythonProcess.stdout.on("data", (data) => {
+        output += data.toString();
+      });
+
+      pythonProcess.stderr.on("data", (data) => {
+        errorOutput += data.toString();
+      });
+
+      pythonProcess.on("close", (code) => {
+        if (code === 0) {
+          try {
+            const result = JSON.parse(output);
+            if (result.error) {
+              res.status(400).json(result);
+            } else {
+              res.json({
+                ...result,
+                image: `data:image/png;base64,${result.image}`
+              });
+            }
+          } catch (e) {
+            console.error("Failed to parse component output:", output.slice(0, 500));
+            res.status(500).json({ message: "Failed to parse component results", error: errorOutput });
+          }
+        } else {
+          console.error("Component render failed:", errorOutput);
+          res.status(500).json({ message: "Failed to render component", error: errorOutput });
+        }
+      });
+
+      pythonProcess.on("error", (err) => {
+        console.error("Component render error:", err);
+        res.status(500).json({ message: "Failed to render component" });
+      });
+    } catch (error) {
+      console.error("Error rendering component:", error);
+      res.status(500).json({ message: "Failed to render component" });
+    }
+  });
+
   app.post("/api/network/export", async (req, res) => {
     try {
       const { sector, yearStart, yearEnd, metrics } = req.body;
