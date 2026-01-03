@@ -69,6 +69,7 @@ type SectorType = "e-textiles" | "sustainable";
 const colorByOptions = [
   { value: "type", label: "Organization Type" },
   { value: "community", label: "Community" },
+  { value: "component", label: "Component" },
 ];
 
 const edgeSourceOptions = [
@@ -102,6 +103,7 @@ export default function Networks() {
   const [currentSlide, setCurrentSlide] = React.useState(0);
   const [isGeneratingComponents, setIsGeneratingComponents] = React.useState(false);
   const [componentProgress, setComponentProgress] = React.useState({ current: 0, total: 0 });
+  const [componentTimeEstimate, setComponentTimeEstimate] = React.useState<string | null>(null);
 
   const toggleEdgeSource = (value: string) => {
     setSelectedEdgeSources(prev => 
@@ -181,6 +183,13 @@ export default function Networks() {
     setCurrentSlide((prev) => (prev - 1 + graphSlides.length) % graphSlides.length);
   };
 
+  const formatTimeRemaining = (seconds: number): string => {
+    if (seconds < 60) return `${Math.round(seconds)}s remaining`;
+    const minutes = Math.floor(seconds / 60);
+    const secs = Math.round(seconds % 60);
+    return `${minutes}m ${secs}s remaining`;
+  };
+
   const handleGenerateComponents = async () => {
     if (!metrics || metrics.networkLevel.numComponents <= 1) {
       toast({
@@ -191,15 +200,28 @@ export default function Networks() {
       return;
     }
 
-    setIsGeneratingComponents(true);
     const totalComponents = metrics.networkLevel.numComponents;
     const existingComponentCount = graphSlides.filter(s => s.type === "component").length;
     const componentsToGenerate = totalComponents - existingComponentCount;
+    
+    if (componentsToGenerate <= 0) {
+      toast({
+        title: "Already Generated",
+        description: "All component graphs have already been generated.",
+      });
+      return;
+    }
+
+    setIsGeneratingComponents(true);
+    setComponentTimeEstimate(null);
     setComponentProgress({ current: 0, total: componentsToGenerate });
 
     let generated = 0;
+    const componentTimes: number[] = [];
+    
     try {
       for (let i = existingComponentCount + 1; i <= totalComponents; i++) {
+        const startTime = Date.now();
         generated++;
         setComponentProgress({ current: generated, total: componentsToGenerate });
         
@@ -219,6 +241,19 @@ export default function Networks() {
         });
 
         if (response.ok) {
+          const elapsed = (Date.now() - startTime) / 1000;
+          componentTimes.push(elapsed);
+          
+          const avgTime = componentTimes.reduce((a, b) => a + b, 0) / componentTimes.length;
+          const remaining = componentsToGenerate - generated;
+          const estimatedSecondsLeft = remaining * avgTime;
+          
+          if (remaining > 0) {
+            setComponentTimeEstimate(formatTimeRemaining(estimatedSecondsLeft));
+          } else {
+            setComponentTimeEstimate(null);
+          }
+
           const componentData = await response.json();
           if (componentData.image) {
             setGraphSlides(prev => [...prev, {
@@ -243,6 +278,7 @@ export default function Networks() {
     } finally {
       setIsGeneratingComponents(false);
       setComponentProgress({ current: 0, total: 0 });
+      setComponentTimeEstimate(null);
     }
   };
 
@@ -625,25 +661,34 @@ export default function Networks() {
                           />
                         ))}
                       </div>
+                      {isGeneratingComponents && componentProgress.total > 0 && (
+                        <div className="pt-4 border-t space-y-2">
+                          <div className="flex items-center justify-between text-sm">
+                            <span className="flex items-center">
+                              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                              Generating Component {componentProgress.current} of {componentProgress.total}...
+                            </span>
+                            {componentTimeEstimate && (
+                              <span className="text-muted-foreground">{componentTimeEstimate}</span>
+                            )}
+                          </div>
+                          <div className="w-full bg-secondary rounded-full h-2">
+                            <div 
+                              className="bg-primary h-2 rounded-full transition-all duration-300"
+                              style={{ width: `${Math.round((componentProgress.current / componentProgress.total) * 100)}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
                       {metrics && metrics.networkLevel.numComponents > 1 && !isGeneratingComponents && graphSlides.filter(s => s.type === "component").length < metrics.networkLevel.numComponents && (
                         <div className="flex justify-center pt-4 border-t">
                           <Button
                             onClick={handleGenerateComponents}
-                            disabled={isGeneratingComponents}
                             variant="secondary"
                             data-testid="button-generate-components"
                           >
-                            {isGeneratingComponents ? (
-                              <>
-                                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                                Generating Component {componentProgress.current} of {componentProgress.total}...
-                              </>
-                            ) : (
-                              <>
-                                <GitBranch className="w-4 h-4 mr-2" />
-                                Generate {metrics.networkLevel.numComponents - graphSlides.filter(s => s.type === "component").length} Remaining Component Graphs
-                              </>
-                            )}
+                            <GitBranch className="w-4 h-4 mr-2" />
+                            Generate {metrics.networkLevel.numComponents - graphSlides.filter(s => s.type === "component").length} Remaining Component Graphs
                           </Button>
                         </div>
                       )}

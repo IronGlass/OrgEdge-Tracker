@@ -483,6 +483,32 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
         
         if grey_international:
             legend_entries["International"] = INTERNATIONAL_GREY
+    
+    elif color_by == "component":
+        components = list(nx.connected_components(G))
+        node_to_component = {}
+        for idx, comp in enumerate(components):
+            for node in comp:
+                node_to_component[node] = idx
+        
+        cmap = cm.get_cmap('tab20')
+        
+        for node in G.nodes():
+            country = G.nodes[node].get("country", "USA")
+            is_international = not is_usa_country(country)
+            
+            if grey_international and is_international:
+                node_colors.append(INTERNATIONAL_GREY)
+            else:
+                comp_idx = node_to_component.get(node, 0)
+                color = cmap(comp_idx % 20)
+                node_colors.append(color)
+                comp_label = f"Component {comp_idx + 1}"
+                if comp_label not in legend_entries:
+                    legend_entries[comp_label] = color
+        
+        if grey_international:
+            legend_entries["International"] = INTERNATIONAL_GREY
     else:
         node_colors = ["#3B82F6"] * G.number_of_nodes()
     
@@ -610,6 +636,23 @@ def render_component_graph(G, component_nodes, component_idx: int, total_compone
                 if comm_label not in legend_entries:
                     legend_entries[comm_label] = color
         
+        if grey_international:
+            legend_entries["International"] = INTERNATIONAL_GREY
+    
+    elif color_by == "component":
+        cmap = cm.get_cmap('tab20')
+        color = cmap((component_idx - 1) % 20)
+        
+        for node in subgraph.nodes():
+            country = subgraph.nodes[node].get("country", "USA")
+            is_international = not is_usa_country(country)
+            
+            if grey_international and is_international:
+                node_colors.append(INTERNATIONAL_GREY)
+            else:
+                node_colors.append(color)
+        
+        legend_entries[f"Component {component_idx}"] = color
         if grey_international:
             legend_entries["International"] = INTERNATIONAL_GREY
     else:
@@ -744,6 +787,32 @@ def render_graph_from_existing(G, sector: str, year_start: int, year_end: int, c
                 comm_label = f"Community {comm + 1}"
                 if comm_label not in legend_entries:
                     legend_entries[comm_label] = color
+        
+        if grey_international:
+            legend_entries["International"] = INTERNATIONAL_GREY
+    
+    elif color_by == "component":
+        components = list(nx.connected_components(G))
+        node_to_component = {}
+        for idx, comp in enumerate(components):
+            for node in comp:
+                node_to_component[node] = idx
+        
+        cmap = cm.get_cmap('tab20')
+        
+        for node in G.nodes():
+            country = G.nodes[node].get("country", "USA")
+            is_international = not is_usa_country(country)
+            
+            if grey_international and is_international:
+                node_colors.append(INTERNATIONAL_GREY)
+            else:
+                comp_idx = node_to_component.get(node, 0)
+                color = cmap(comp_idx % 20)
+                node_colors.append(color)
+                comp_label = f"Component {comp_idx + 1}"
+                if comp_label not in legend_entries:
+                    legend_entries[comp_label] = color
         
         if grey_international:
             legend_entries["International"] = INTERNATIONAL_GREY
