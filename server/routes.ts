@@ -734,6 +734,67 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/network/graphs", async (req, res) => {
+    try {
+      const { sector, yearStart, yearEnd, colorBy, greyInternational, edgeTypes, layout } = req.body;
+      const edgeTypesArg = !Array.isArray(edgeTypes) ? "all" : edgeTypes.length === 0 ? "none" : edgeTypes.join(",");
+      
+      const pythonProcess = spawn("python", [
+        "script/network_analysis.py",
+        "render_all",
+        sector || "e-textiles",
+        String(yearStart || 2018),
+        String(yearEnd || 2024),
+        colorBy || "type",
+        greyInternational ? "true" : "false",
+        edgeTypesArg,
+        layout || "kamada_kawai",
+      ], {
+        cwd: process.cwd(),
+        env: process.env,
+      });
+
+      let output = "";
+      let errorOutput = "";
+
+      pythonProcess.stdout.on("data", (data) => {
+        output += data.toString();
+      });
+
+      pythonProcess.stderr.on("data", (data) => {
+        errorOutput += data.toString();
+      });
+
+      pythonProcess.on("close", (code) => {
+        if (code === 0) {
+          try {
+            const graphs = JSON.parse(output);
+            const formattedGraphs = graphs.map((g: any) => ({
+              type: g.type,
+              title: g.title,
+              image: `data:image/png;base64,${g.image}`
+            }));
+            res.json({ graphs: formattedGraphs });
+          } catch (e) {
+            console.error("Failed to parse graphs output:", output.slice(0, 500));
+            res.status(500).json({ message: "Failed to parse graph results", error: errorOutput });
+          }
+        } else {
+          console.error("Graph render_all failed:", errorOutput);
+          res.status(500).json({ message: "Failed to render graphs", error: errorOutput });
+        }
+      });
+
+      pythonProcess.on("error", (err) => {
+        console.error("Graphs render error:", err);
+        res.status(500).json({ message: "Failed to render graphs" });
+      });
+    } catch (error) {
+      console.error("Error rendering graphs:", error);
+      res.status(500).json({ message: "Failed to render graphs" });
+    }
+  });
+
   app.post("/api/network/export", async (req, res) => {
     try {
       const { sector, yearStart, yearEnd, metrics } = req.body;

@@ -516,6 +516,175 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     buffer.seek(0)
     return buffer.getvalue()
 
+def render_component_graph(G, component_nodes, component_idx: int, total_components: int, 
+                           color_by: str, grey_international: bool, layout: str,
+                           sector: str, year_start: int, year_end: int):
+    """Render a single component with organization name labels. Returns bytes or None."""
+    subgraph = G.subgraph(component_nodes).copy()
+    
+    if subgraph.number_of_nodes() == 0:
+        return None
+    
+    num_nodes = subgraph.number_of_nodes()
+    figsize = (max(12, num_nodes * 0.5), max(10, num_nodes * 0.4))
+    fig, ax = plt.subplots(figsize=figsize)
+    
+    try:
+        if layout == "spring":
+            pos = nx.spring_layout(subgraph, k=3, iterations=100, seed=42, scale=2)
+        elif layout == "spectral":
+            if num_nodes >= 3:
+                try:
+                    pos = nx.spectral_layout(subgraph, scale=2)
+                except:
+                    pos = nx.spring_layout(subgraph, k=3, iterations=100, seed=42, scale=2)
+            else:
+                pos = nx.spring_layout(subgraph, k=3, iterations=100, seed=42, scale=2)
+        else:
+            pos = nx.kamada_kawai_layout(subgraph, scale=2)
+    except Exception as e:
+        print(f"Layout error in component: {e}", file=sys.stderr)
+        pos = nx.spring_layout(subgraph, k=3, iterations=100, seed=42, scale=2)
+    
+    node_colors = []
+    legend_entries = {}
+    
+    if color_by == "type":
+        for node in subgraph.nodes():
+            country = subgraph.nodes[node].get("country", "USA")
+            is_international = not is_usa_country(country)
+            
+            if grey_international and is_international:
+                node_colors.append(INTERNATIONAL_GREY)
+            else:
+                node_type = subgraph.nodes[node].get("type", "Unknown")
+                color = type_colors.get(node_type, type_colors["Unknown"])
+                node_colors.append(color)
+                if node_type not in legend_entries:
+                    legend_entries[node_type] = color
+        
+        if grey_international:
+            legend_entries["International"] = INTERNATIONAL_GREY
+            
+    elif color_by == "year":
+        years = [subgraph.nodes[node].get("year_founded", 2000) for node in subgraph.nodes()]
+        min_year = min(years) if years else 1900
+        max_year = max(years) if years else 2024
+        year_range = max_year - min_year if max_year != min_year else 1
+        
+        cmap = cm.get_cmap('viridis')
+        for node in subgraph.nodes():
+            country = subgraph.nodes[node].get("country", "USA")
+            is_international = not is_usa_country(country)
+            
+            if grey_international and is_international:
+                node_colors.append(INTERNATIONAL_GREY)
+            else:
+                year = subgraph.nodes[node].get("year_founded", 2000)
+                normalized = (year - min_year) / year_range
+                node_colors.append(cmap(normalized))
+            
+        sm = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(vmin=min_year, vmax=max_year))
+        sm.set_array([])
+        cbar = plt.colorbar(sm, ax=ax, shrink=0.5, label='Year Founded')
+        
+    elif color_by == "community":
+        node_community = get_communities(subgraph)
+        cmap = cm.get_cmap('tab10')
+        
+        for node in subgraph.nodes():
+            country = subgraph.nodes[node].get("country", "USA")
+            is_international = not is_usa_country(country)
+            
+            if grey_international and is_international:
+                node_colors.append(INTERNATIONAL_GREY)
+            else:
+                comm = node_community.get(node, 0)
+                color = cmap(comm % 10)
+                node_colors.append(color)
+                comm_label = f"Community {comm + 1}"
+                if comm_label not in legend_entries:
+                    legend_entries[comm_label] = color
+        
+        if grey_international:
+            legend_entries["International"] = INTERNATIONAL_GREY
+    else:
+        node_colors = ["#3B82F6"] * subgraph.number_of_nodes()
+    
+    edge_colors = [edge_type_colors.get(subgraph.edges[e].get('type', 'Conference'), '#CBD5E1') for e in subgraph.edges()]
+    nx.draw_networkx_edges(subgraph, pos, ax=ax, edge_color=edge_colors, width=2, alpha=0.7)
+    
+    node_size = max(300, min(800, 3000 // num_nodes))
+    nx.draw_networkx_nodes(subgraph, pos, ax=ax, node_color=node_colors, node_size=node_size, 
+                           edgecolors='white', linewidths=1.5)
+    
+    font_size = max(6, min(10, 80 // num_nodes))
+    nx.draw_networkx_labels(subgraph, pos, ax=ax, font_size=font_size, font_weight='bold')
+    
+    if legend_entries and color_by != "year":
+        legend_handles = [plt.Line2D([0], [0], marker='o', color='w', 
+                                      markerfacecolor=color, markersize=10, label=label)
+                          for label, color in legend_entries.items()]
+        node_legend = ax.legend(handles=legend_handles, loc='upper left', framealpha=0.9, title="Node Types")
+        ax.add_artist(node_legend)
+    
+    edge_legend_handles = [plt.Line2D([0], [0], color=color, linewidth=2, label=label)
+                           for label, color in edge_type_colors.items()]
+    ax.legend(handles=edge_legend_handles, loc='upper right', framealpha=0.9, title="Edge Types")
+    
+    sector_title = sector.replace("-", " ").title()
+    intl_suffix = " (International: Grey)" if grey_international else ""
+    ax.set_title(f"{sector_title} - Component {component_idx} of {total_components} ({num_nodes} nodes){intl_suffix}", 
+                 fontsize=14, fontweight='bold', pad=20)
+    ax.axis('off')
+    
+    plt.tight_layout()
+    
+    buffer = BytesIO()
+    fig.savefig(buffer, format='png', dpi=150, bbox_inches='tight', 
+                facecolor='white', edgecolor='none')
+    plt.close(fig)
+    buffer.seek(0)
+    return buffer.getvalue()
+
+def render_graphs_with_components(sector: str, year_start: int, year_end: int, color_by: str = "type", 
+                                   grey_international: bool = False, edge_types: list = None, 
+                                   layout: str = "kamada_kawai") -> list:
+    """Render main graph plus individual component graphs. Returns list of dicts with image data and metadata."""
+    relationships = fetch_relationships(sector, year_start, year_end, edge_types)
+    G = build_graph(relationships)
+    
+    graphs = []
+    
+    main_graph_data = render_graph(sector, year_start, year_end, color_by, grey_international, edge_types, layout)
+    graphs.append({
+        "type": "main",
+        "title": f"Full Network ({G.number_of_nodes()} nodes, {G.number_of_edges()} edges)",
+        "image": base64.b64encode(main_graph_data).decode('utf-8')
+    })
+    
+    if G.number_of_nodes() == 0:
+        return graphs
+    
+    components = list(nx.connected_components(G))
+    components = sorted(components, key=len, reverse=True)
+    total_components = len(components)
+    
+    for idx, component in enumerate(components, start=1):
+        component_data = render_component_graph(
+            G, component, idx, total_components,
+            color_by, grey_international, layout,
+            sector, year_start, year_end
+        )
+        if component_data:
+            graphs.append({
+                "type": "component",
+                "title": f"Component {idx} of {total_components} ({len(component)} nodes)",
+                "image": base64.b64encode(component_data).decode('utf-8')
+            })
+    
+    return graphs
+
 def export_to_excel(metrics: dict, sector: str, year_start: int, year_end: int) -> bytes:
     """Export metrics to Excel file."""
     wb = openpyxl.Workbook()
@@ -595,7 +764,7 @@ def main():
     """CLI entry point for testing."""
     if len(sys.argv) < 2:
         print("Usage: python network_analysis.py <command> [args]")
-        print("Commands: analyze, export, render")
+        print("Commands: analyze, export, render, render_all")
         sys.exit(1)
     
     command = sys.argv[1]
@@ -633,6 +802,18 @@ def main():
         
         png_data = render_graph(sector, year_start, year_end, color_by, grey_international, edge_types, layout)
         sys.stdout.buffer.write(png_data)
+    
+    elif command == "render_all":
+        sector = sys.argv[2] if len(sys.argv) > 2 else "e-textiles"
+        year_start = int(sys.argv[3]) if len(sys.argv) > 3 else 2018
+        year_end = int(sys.argv[4]) if len(sys.argv) > 4 else 2024
+        color_by = sys.argv[5] if len(sys.argv) > 5 else "type"
+        grey_international = sys.argv[6].lower() == "true" if len(sys.argv) > 6 else False
+        edge_types = parse_edge_types(sys.argv[7]) if len(sys.argv) > 7 else None
+        layout = sys.argv[8] if len(sys.argv) > 8 else "kamada_kawai"
+        
+        graphs = render_graphs_with_components(sector, year_start, year_end, color_by, grey_international, edge_types, layout)
+        print(json.dumps(graphs))
 
 if __name__ == "__main__":
     main()

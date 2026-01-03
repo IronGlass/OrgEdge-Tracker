@@ -33,6 +33,8 @@ import {
   Palette,
   Image as ImageIcon,
   Filter,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
@@ -54,6 +56,12 @@ interface NetworkMetrics {
     betweennessCentrality: number;
     community: number;
   }>;
+}
+
+interface GraphSlide {
+  type: "main" | "component";
+  title: string;
+  image: string;
 }
 
 type SectorType = "e-textiles" | "sustainable";
@@ -89,7 +97,8 @@ export default function Networks() {
   const [layout, setLayout] = React.useState("kamada_kawai");
   const [isAnalyzing, setIsAnalyzing] = React.useState(false);
   const [metrics, setMetrics] = React.useState<NetworkMetrics | null>(null);
-  const [graphImage, setGraphImage] = React.useState<string | null>(null);
+  const [graphSlides, setGraphSlides] = React.useState<GraphSlide[]>([]);
+  const [currentSlide, setCurrentSlide] = React.useState(0);
 
   const toggleEdgeSource = (value: string) => {
     setSelectedEdgeSources(prev => 
@@ -102,7 +111,7 @@ export default function Networks() {
   const handleAnalyze = async () => {
     setIsAnalyzing(true);
     try {
-      const [metricsResponse, graphResponse] = await Promise.all([
+      const [metricsResponse, graphsResponse] = await Promise.all([
         fetch("/api/network/analyze", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -113,7 +122,7 @@ export default function Networks() {
             edgeTypes: selectedEdgeSources,
           }),
         }),
-        fetch("/api/network/graph", {
+        fetch("/api/network/graphs", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -135,9 +144,10 @@ export default function Networks() {
       const metricsData = await metricsResponse.json();
       setMetrics(metricsData);
       
-      if (graphResponse.ok) {
-        const graphData = await graphResponse.json();
-        setGraphImage(graphData.image);
+      if (graphsResponse.ok) {
+        const graphsData = await graphsResponse.json();
+        setGraphSlides(graphsData.graphs || []);
+        setCurrentSlide(0);
       }
       
       toast({
@@ -145,6 +155,8 @@ export default function Networks() {
         description: `Analyzed ${metricsData.networkLevel.numNodes} nodes and ${metricsData.networkLevel.numEdges} edges.`,
       });
     } catch (error) {
+      setGraphSlides([]);
+      setCurrentSlide(0);
       toast({
         title: "Analysis Failed",
         description: "Could not analyze the network. Please try again.",
@@ -153,6 +165,16 @@ export default function Networks() {
     } finally {
       setIsAnalyzing(false);
     }
+  };
+
+  const nextSlide = () => {
+    if (graphSlides.length === 0) return;
+    setCurrentSlide((prev) => (prev + 1) % graphSlides.length);
+  };
+
+  const prevSlide = () => {
+    if (graphSlides.length === 0) return;
+    setCurrentSlide((prev) => (prev - 1 + graphSlides.length) % graphSlides.length);
   };
 
   const handleExportExcel = async () => {
@@ -479,19 +501,61 @@ export default function Networks() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  {!graphImage ? (
+                  {graphSlides.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
                       <ImageIcon className="w-16 h-16 mb-4 opacity-50" />
                       <p>Run an analysis to generate the network graph</p>
                     </div>
                   ) : (
-                    <div className="flex justify-center">
-                      <img 
-                        src={graphImage} 
-                        alt="Network Graph" 
-                        className="max-w-full rounded-lg border"
-                        data-testid="network-graph-image"
-                      />
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          onClick={prevSlide}
+                          disabled={graphSlides.length <= 1}
+                          data-testid="button-prev-slide"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                        </Button>
+                        <div className="text-center">
+                          <p className="font-medium" data-testid="slide-title">
+                            {graphSlides[currentSlide]?.title}
+                          </p>
+                          <p className="text-sm text-muted-foreground">
+                            {currentSlide + 1} of {graphSlides.length}
+                          </p>
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          onClick={nextSlide}
+                          disabled={graphSlides.length <= 1}
+                          data-testid="button-next-slide"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </Button>
+                      </div>
+                      <div className="flex justify-center">
+                        <img 
+                          src={graphSlides[currentSlide]?.image} 
+                          alt={graphSlides[currentSlide]?.title || "Network Graph"} 
+                          className="max-w-full rounded-lg border"
+                          data-testid="network-graph-image"
+                        />
+                      </div>
+                      <div className="flex justify-center gap-2">
+                        {graphSlides.map((_, idx) => (
+                          <button
+                            key={idx}
+                            onClick={() => setCurrentSlide(idx)}
+                            className={`w-2 h-2 rounded-full transition-colors ${
+                              idx === currentSlide ? "bg-primary" : "bg-muted-foreground/30"
+                            }`}
+                            data-testid={`slide-dot-${idx}`}
+                          />
+                        ))}
+                      </div>
                     </div>
                   )}
                 </CardContent>
