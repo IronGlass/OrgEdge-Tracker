@@ -33,8 +33,6 @@ import {
   Palette,
   Image as ImageIcon,
   Filter,
-  ChevronLeft,
-  ChevronRight,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
@@ -58,18 +56,11 @@ interface NetworkMetrics {
   }>;
 }
 
-interface GraphSlide {
-  type: "main" | "component";
-  title: string;
-  image: string;
-}
-
 type SectorType = "e-textiles" | "sustainable";
 
 const colorByOptions = [
   { value: "type", label: "Organization Type" },
   { value: "community", label: "Community" },
-  { value: "component", label: "Component" },
 ];
 
 const edgeSourceOptions = [
@@ -77,13 +68,6 @@ const edgeSourceOptions = [
   { value: "Membership", label: "Membership" },
   { value: "Article", label: "Article" },
   { value: "Grant", label: "Grant" },
-];
-
-const layoutOptions = [
-  { value: "kamada_kawai", label: "Kamada-Kawai" },
-  { value: "spring", label: "Spring" },
-  { value: "spectral", label: "Spectral" },
-  { value: "arf", label: "ARF (Attractive-Repulsive)" },
 ];
 
 export default function Networks() {
@@ -96,14 +80,9 @@ export default function Networks() {
   const [selectedEdgeSources, setSelectedEdgeSources] = React.useState<string[]>(
     edgeSourceOptions.map(opt => opt.value)
   );
-  const [layout, setLayout] = React.useState("kamada_kawai");
   const [isAnalyzing, setIsAnalyzing] = React.useState(false);
   const [metrics, setMetrics] = React.useState<NetworkMetrics | null>(null);
-  const [graphSlides, setGraphSlides] = React.useState<GraphSlide[]>([]);
-  const [currentSlide, setCurrentSlide] = React.useState(0);
-  const [isGeneratingComponents, setIsGeneratingComponents] = React.useState(false);
-  const [componentProgress, setComponentProgress] = React.useState({ current: 0, total: 0 });
-  const [componentTimeEstimate, setComponentTimeEstimate] = React.useState<string | null>(null);
+  const [graphImage, setGraphImage] = React.useState<string | null>(null);
 
   const toggleEdgeSource = (value: string) => {
     setSelectedEdgeSources(prev => 
@@ -116,7 +95,7 @@ export default function Networks() {
   const handleAnalyze = async () => {
     setIsAnalyzing(true);
     try {
-      const [metricsResponse, graphsResponse] = await Promise.all([
+      const [metricsResponse, graphResponse] = await Promise.all([
         fetch("/api/network/analyze", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -127,7 +106,7 @@ export default function Networks() {
             edgeTypes: selectedEdgeSources,
           }),
         }),
-        fetch("/api/network/graphs", {
+        fetch("/api/network/graph", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -137,7 +116,6 @@ export default function Networks() {
             colorBy,
             greyInternational,
             edgeTypes: selectedEdgeSources,
-            layout,
           }),
         }),
       ]);
@@ -149,11 +127,9 @@ export default function Networks() {
       const metricsData = await metricsResponse.json();
       setMetrics(metricsData);
       
-      if (graphsResponse.ok) {
-        const graphsData = await graphsResponse.json();
-        const slidesWithImages = (graphsData.graphs || []).filter((g: GraphSlide) => g.image && g.image.length > 0);
-        setGraphSlides(slidesWithImages);
-        setCurrentSlide(0);
+      if (graphResponse.ok) {
+        const graphData = await graphResponse.json();
+        setGraphImage(graphData.image);
       }
       
       toast({
@@ -161,8 +137,6 @@ export default function Networks() {
         description: `Analyzed ${metricsData.networkLevel.numNodes} nodes and ${metricsData.networkLevel.numEdges} edges.`,
       });
     } catch (error) {
-      setGraphSlides([]);
-      setCurrentSlide(0);
       toast({
         title: "Analysis Failed",
         description: "Could not analyze the network. Please try again.",
@@ -170,115 +144,6 @@ export default function Networks() {
       });
     } finally {
       setIsAnalyzing(false);
-    }
-  };
-
-  const nextSlide = () => {
-    if (graphSlides.length === 0) return;
-    setCurrentSlide((prev) => (prev + 1) % graphSlides.length);
-  };
-
-  const prevSlide = () => {
-    if (graphSlides.length === 0) return;
-    setCurrentSlide((prev) => (prev - 1 + graphSlides.length) % graphSlides.length);
-  };
-
-  const formatTimeRemaining = (seconds: number): string => {
-    if (seconds < 60) return `${Math.round(seconds)}s remaining`;
-    const minutes = Math.floor(seconds / 60);
-    const secs = Math.round(seconds % 60);
-    return `${minutes}m ${secs}s remaining`;
-  };
-
-  const handleGenerateComponents = async () => {
-    if (!metrics || metrics.networkLevel.numComponents <= 1) {
-      toast({
-        title: "No Components",
-        description: "The network has only one component - already showing it.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    const totalComponents = metrics.networkLevel.numComponents;
-    const existingComponentCount = graphSlides.filter(s => s.type === "component").length;
-    const componentsToGenerate = totalComponents - existingComponentCount;
-    
-    if (componentsToGenerate <= 0) {
-      toast({
-        title: "Already Generated",
-        description: "All component graphs have already been generated.",
-      });
-      return;
-    }
-
-    setIsGeneratingComponents(true);
-    setComponentTimeEstimate(null);
-    setComponentProgress({ current: 0, total: componentsToGenerate });
-
-    let generated = 0;
-    const componentTimes: number[] = [];
-    
-    try {
-      for (let i = existingComponentCount + 1; i <= totalComponents; i++) {
-        const startTime = Date.now();
-        generated++;
-        setComponentProgress({ current: generated, total: componentsToGenerate });
-        
-        const response = await fetch("/api/network/component", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sector,
-            yearStart: parseInt(yearStart),
-            yearEnd: parseInt(yearEnd),
-            componentIdx: i,
-            colorBy,
-            greyInternational,
-            edgeTypes: selectedEdgeSources,
-            layout,
-          }),
-        });
-
-        if (response.ok) {
-          const elapsed = (Date.now() - startTime) / 1000;
-          componentTimes.push(elapsed);
-          
-          const avgTime = componentTimes.reduce((a, b) => a + b, 0) / componentTimes.length;
-          const remaining = componentsToGenerate - generated;
-          const estimatedSecondsLeft = remaining * avgTime;
-          
-          if (remaining > 0) {
-            setComponentTimeEstimate(formatTimeRemaining(estimatedSecondsLeft));
-          } else {
-            setComponentTimeEstimate(null);
-          }
-
-          const componentData = await response.json();
-          if (componentData.image) {
-            setGraphSlides(prev => [...prev, {
-              type: componentData.type,
-              title: componentData.title,
-              image: componentData.image,
-            }]);
-          }
-        }
-      }
-
-      toast({
-        title: "Components Generated",
-        description: `Generated ${componentsToGenerate} additional component graphs.`,
-      });
-    } catch (error) {
-      toast({
-        title: "Generation Failed",
-        description: "Could not generate all component graphs.",
-        variant: "destructive",
-      });
-    } finally {
-      setIsGeneratingComponents(false);
-      setComponentProgress({ current: 0, total: 0 });
-      setComponentTimeEstimate(null);
     }
   };
 
@@ -502,33 +367,6 @@ export default function Networks() {
               </p>
             </CardContent>
           </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
-                <Share2 className="w-4 h-4" />
-                Graph Layout
-              </CardTitle>
-              <CardDescription>Choose how nodes are arranged</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <Select value={layout} onValueChange={setLayout}>
-                <SelectTrigger data-testid="select-layout">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {layoutOptions.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                Different layouts reveal different network patterns
-              </p>
-            </CardContent>
-          </Card>
         </div>
 
         <div className="col-span-9 space-y-6">
@@ -606,92 +444,19 @@ export default function Networks() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  {graphSlides.length === 0 ? (
+                  {!graphImage ? (
                     <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
                       <ImageIcon className="w-16 h-16 mb-4 opacity-50" />
                       <p>Run an analysis to generate the network graph</p>
                     </div>
                   ) : (
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between">
-                        <Button
-                          variant="outline"
-                          size="icon"
-                          onClick={prevSlide}
-                          disabled={graphSlides.length <= 1}
-                          data-testid="button-prev-slide"
-                        >
-                          <ChevronLeft className="w-4 h-4" />
-                        </Button>
-                        <div className="text-center">
-                          <p className="font-medium" data-testid="slide-title">
-                            {graphSlides[currentSlide]?.title}
-                          </p>
-                          <p className="text-sm text-muted-foreground">
-                            {currentSlide + 1} of {graphSlides.length}
-                          </p>
-                        </div>
-                        <Button
-                          variant="outline"
-                          size="icon"
-                          onClick={nextSlide}
-                          disabled={graphSlides.length <= 1}
-                          data-testid="button-next-slide"
-                        >
-                          <ChevronRight className="w-4 h-4" />
-                        </Button>
-                      </div>
-                      <div className="flex justify-center">
-                        <img 
-                          src={graphSlides[currentSlide]?.image} 
-                          alt={graphSlides[currentSlide]?.title || "Network Graph"} 
-                          className="max-w-full rounded-lg border"
-                          data-testid="network-graph-image"
-                        />
-                      </div>
-                      <div className="flex justify-center gap-2">
-                        {graphSlides.map((_, idx) => (
-                          <button
-                            key={idx}
-                            onClick={() => setCurrentSlide(idx)}
-                            className={`w-2 h-2 rounded-full transition-colors ${
-                              idx === currentSlide ? "bg-primary" : "bg-muted-foreground/30"
-                            }`}
-                            data-testid={`slide-dot-${idx}`}
-                          />
-                        ))}
-                      </div>
-                      {isGeneratingComponents && componentProgress.total > 0 && (
-                        <div className="pt-4 border-t space-y-2">
-                          <div className="flex items-center justify-between text-sm">
-                            <span className="flex items-center">
-                              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                              Generating Component {componentProgress.current} of {componentProgress.total}...
-                            </span>
-                            {componentTimeEstimate && (
-                              <span className="text-muted-foreground">{componentTimeEstimate}</span>
-                            )}
-                          </div>
-                          <div className="w-full bg-secondary rounded-full h-2">
-                            <div 
-                              className="bg-primary h-2 rounded-full transition-all duration-300"
-                              style={{ width: `${Math.round((componentProgress.current / componentProgress.total) * 100)}%` }}
-                            />
-                          </div>
-                        </div>
-                      )}
-                      {metrics && metrics.networkLevel.numComponents > 1 && !isGeneratingComponents && graphSlides.filter(s => s.type === "component").length < metrics.networkLevel.numComponents && (
-                        <div className="flex justify-center pt-4 border-t">
-                          <Button
-                            onClick={handleGenerateComponents}
-                            variant="secondary"
-                            data-testid="button-generate-components"
-                          >
-                            <GitBranch className="w-4 h-4 mr-2" />
-                            Generate {metrics.networkLevel.numComponents - graphSlides.filter(s => s.type === "component").length} Remaining Component Graphs
-                          </Button>
-                        </div>
-                      )}
+                    <div className="flex justify-center">
+                      <img 
+                        src={graphImage} 
+                        alt="Network Graph" 
+                        className="max-w-full rounded-lg border"
+                        data-testid="network-graph-image"
+                      />
                     </div>
                   )}
                 </CardContent>
