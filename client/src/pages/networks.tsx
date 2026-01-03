@@ -146,7 +146,8 @@ export default function Networks() {
       
       if (graphsResponse.ok) {
         const graphsData = await graphsResponse.json();
-        setGraphSlides(graphsData.graphs || []);
+        const slidesWithImages = (graphsData.graphs || []).filter((g: GraphSlide) => g.image && g.image.length > 0);
+        setGraphSlides(slidesWithImages);
         setCurrentSlide(0);
       }
       

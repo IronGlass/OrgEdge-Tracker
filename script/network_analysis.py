@@ -647,30 +647,165 @@ def render_component_graph(G, component_nodes, component_idx: int, total_compone
     buffer.seek(0)
     return buffer.getvalue()
 
+def render_graph_from_existing(G, sector: str, year_start: int, year_end: int, color_by: str = "type", 
+                                grey_international: bool = False, layout: str = "kamada_kawai") -> bytes:
+    """Render network graph as PNG image using a pre-built graph."""
+    if G.number_of_nodes() == 0:
+        fig, ax = plt.subplots(figsize=(10, 8))
+        ax.text(0.5, 0.5, "No data available for selected filters", 
+                ha='center', va='center', fontsize=14, color='gray')
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+        ax.axis('off')
+        
+        buffer = BytesIO()
+        fig.savefig(buffer, format='png', dpi=150, bbox_inches='tight', 
+                    facecolor='white', edgecolor='none')
+        plt.close(fig)
+        buffer.seek(0)
+        return buffer.getvalue()
+    
+    fig, ax = plt.subplots(figsize=(14, 10))
+    
+    try:
+        if layout == "spring":
+            pos = nx.spring_layout(G, k=2, iterations=100, seed=42, scale=2)
+        elif layout == "spectral":
+            pos = compute_spectral_layout_for_components(G)
+        else:
+            pos = nx.kamada_kawai_layout(G, scale=2)
+    except Exception as e:
+        print(f"Layout error: {e}", file=sys.stderr)
+        pos = nx.spring_layout(G, k=2, iterations=100, seed=42, scale=2)
+    
+    node_colors = []
+    legend_entries = {}
+    
+    if color_by == "type":
+        for node in G.nodes():
+            country = G.nodes[node].get("country", "USA")
+            is_international = not is_usa_country(country)
+            
+            if grey_international and is_international:
+                node_colors.append(INTERNATIONAL_GREY)
+            else:
+                node_type = G.nodes[node].get("type", "Unknown")
+                color = type_colors.get(node_type, type_colors["Unknown"])
+                node_colors.append(color)
+                if node_type not in legend_entries:
+                    legend_entries[node_type] = color
+        
+        if grey_international:
+            legend_entries["International"] = INTERNATIONAL_GREY
+                
+    elif color_by == "year":
+        years = [G.nodes[node].get("year_founded", 2000) for node in G.nodes()]
+        min_year = min(years) if years else 1900
+        max_year = max(years) if years else 2024
+        year_range = max_year - min_year if max_year != min_year else 1
+        
+        cmap = cm.get_cmap('viridis')
+        for node in G.nodes():
+            country = G.nodes[node].get("country", "USA")
+            is_international = not is_usa_country(country)
+            
+            if grey_international and is_international:
+                node_colors.append(INTERNATIONAL_GREY)
+            else:
+                year = G.nodes[node].get("year_founded", 2000)
+                normalized = (year - min_year) / year_range
+                node_colors.append(cmap(normalized))
+            
+        sm = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(vmin=min_year, vmax=max_year))
+        sm.set_array([])
+        cbar = plt.colorbar(sm, ax=ax, shrink=0.5, label='Year Founded')
+        
+    elif color_by == "community":
+        node_community = get_communities(G)
+        num_communities = len(set(node_community.values())) if node_community else 1
+        cmap = cm.get_cmap('tab10')
+        
+        for node in G.nodes():
+            country = G.nodes[node].get("country", "USA")
+            is_international = not is_usa_country(country)
+            
+            if grey_international and is_international:
+                node_colors.append(INTERNATIONAL_GREY)
+            else:
+                comm = node_community.get(node, 0)
+                color = cmap(comm % 10)
+                node_colors.append(color)
+                comm_label = f"Community {comm + 1}"
+                if comm_label not in legend_entries:
+                    legend_entries[comm_label] = color
+        
+        if grey_international:
+            legend_entries["International"] = INTERNATIONAL_GREY
+    else:
+        node_colors = ["#3B82F6"] * G.number_of_nodes()
+    
+    edge_colors = [edge_type_colors.get(G.edges[e].get('type', 'Conference'), '#CBD5E1') for e in G.edges()]
+    nx.draw_networkx_edges(G, pos, ax=ax, edge_color=edge_colors, width=1.5, alpha=0.7)
+    
+    nx.draw_networkx_nodes(G, pos, ax=ax, node_color=node_colors, node_size=200, 
+                           edgecolors='white', linewidths=1)
+    
+    if legend_entries and color_by != "year":
+        legend_handles = [plt.Line2D([0], [0], marker='o', color='w', 
+                                      markerfacecolor=color, markersize=10, label=label)
+                          for label, color in legend_entries.items()]
+        node_legend = ax.legend(handles=legend_handles, loc='upper left', framealpha=0.9, title="Node Types")
+        ax.add_artist(node_legend)
+    
+    edge_legend_handles = [plt.Line2D([0], [0], color=color, linewidth=2, label=label)
+                           for label, color in edge_type_colors.items()]
+    ax.legend(handles=edge_legend_handles, loc='upper right', framealpha=0.9, title="Edge Types")
+    
+    sector_title = sector.replace("-", " ").title()
+    intl_suffix = " (International: Grey)" if grey_international else ""
+    ax.set_title(f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}", 
+                 fontsize=14, fontweight='bold', pad=20)
+    ax.axis('off')
+    
+    plt.tight_layout()
+    
+    buffer = BytesIO()
+    fig.savefig(buffer, format='png', dpi=150, bbox_inches='tight', 
+                facecolor='white', edgecolor='none')
+    plt.close(fig)
+    buffer.seek(0)
+    return buffer.getvalue()
+
 def render_graphs_with_components(sector: str, year_start: int, year_end: int, color_by: str = "type", 
                                    grey_international: bool = False, edge_types: list = None, 
-                                   layout: str = "kamada_kawai") -> list:
-    """Render main graph plus individual component graphs. Returns list of dicts with image data and metadata."""
+                                   layout: str = "kamada_kawai", max_components: int = 3) -> list:
+    """Render main graph plus individual component graphs. Returns list of dicts with image data and metadata.
+    For large networks (500+ nodes), only renders the main graph to avoid memory issues.
+    """
     relationships = fetch_relationships(sector, year_start, year_end, edge_types)
     G = build_graph(relationships)
     
     graphs = []
+    num_nodes = G.number_of_nodes()
+    num_edges = G.number_of_edges()
     
-    main_graph_data = render_graph(sector, year_start, year_end, color_by, grey_international, edge_types, layout)
+    main_graph_data = render_graph_from_existing(G, sector, year_start, year_end, color_by, grey_international, layout)
     graphs.append({
         "type": "main",
-        "title": f"Full Network ({G.number_of_nodes()} nodes, {G.number_of_edges()} edges)",
+        "title": f"Full Network ({num_nodes} nodes, {num_edges} edges)",
         "image": base64.b64encode(main_graph_data).decode('utf-8')
     })
     
-    if G.number_of_nodes() == 0:
+    if num_nodes == 0 or num_nodes > 500:
         return graphs
     
     components = list(nx.connected_components(G))
     components = sorted(components, key=len, reverse=True)
     total_components = len(components)
     
-    for idx, component in enumerate(components, start=1):
+    components_to_render = min(max_components, total_components)
+    
+    for idx, component in enumerate(components[:components_to_render], start=1):
         component_data = render_component_graph(
             G, component, idx, total_components,
             color_by, grey_international, layout,
@@ -682,6 +817,13 @@ def render_graphs_with_components(sector: str, year_start: int, year_end: int, c
                 "title": f"Component {idx} of {total_components} ({len(component)} nodes)",
                 "image": base64.b64encode(component_data).decode('utf-8')
             })
+    
+    if total_components > components_to_render:
+        graphs.append({
+            "type": "info",
+            "title": f"Note: Showing {components_to_render} of {total_components} components (largest first)",
+            "image": ""
+        })
     
     return graphs
 
