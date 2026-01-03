@@ -70,19 +70,55 @@ const edgeSourceOptions = [
   { value: "Grant", label: "Grant" },
 ];
 
+const STORAGE_KEY = "networkAnalysisCache";
+
+interface CachedAnalysis {
+  metrics: NetworkMetrics | null;
+  graphImage: string | null;
+  sector: SectorType;
+  yearStart: string;
+  yearEnd: string;
+  colorBy: string;
+  greyInternational: boolean;
+  selectedEdgeSources: string[];
+}
+
+function loadCachedAnalysis(): CachedAnalysis | null {
+  try {
+    const cached = localStorage.getItem(STORAGE_KEY);
+    if (cached) {
+      return JSON.parse(cached);
+    }
+  } catch (e) {
+    console.error("Failed to load cached analysis:", e);
+  }
+  return null;
+}
+
+function saveCachedAnalysis(data: CachedAnalysis) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch (e) {
+    console.error("Failed to cache analysis:", e);
+  }
+}
+
 export default function Networks() {
   const { toast } = useToast();
-  const [sector, setSector] = React.useState<SectorType>("e-textiles");
-  const [yearStart, setYearStart] = React.useState("2018");
-  const [yearEnd, setYearEnd] = React.useState("2024");
-  const [colorBy, setColorBy] = React.useState("type");
-  const [greyInternational, setGreyInternational] = React.useState(false);
+  
+  const cached = React.useMemo(() => loadCachedAnalysis(), []);
+  
+  const [sector, setSector] = React.useState<SectorType>(cached?.sector || "e-textiles");
+  const [yearStart, setYearStart] = React.useState(cached?.yearStart || "2018");
+  const [yearEnd, setYearEnd] = React.useState(cached?.yearEnd || "2024");
+  const [colorBy, setColorBy] = React.useState(cached?.colorBy || "type");
+  const [greyInternational, setGreyInternational] = React.useState(cached?.greyInternational || false);
   const [selectedEdgeSources, setSelectedEdgeSources] = React.useState<string[]>(
-    edgeSourceOptions.map(opt => opt.value)
+    cached?.selectedEdgeSources || edgeSourceOptions.map(opt => opt.value)
   );
   const [isAnalyzing, setIsAnalyzing] = React.useState(false);
-  const [metrics, setMetrics] = React.useState<NetworkMetrics | null>(null);
-  const [graphImage, setGraphImage] = React.useState<string | null>(null);
+  const [metrics, setMetrics] = React.useState<NetworkMetrics | null>(cached?.metrics || null);
+  const [graphImage, setGraphImage] = React.useState<string | null>(cached?.graphImage || null);
 
   const toggleEdgeSource = (value: string) => {
     setSelectedEdgeSources(prev => 
@@ -127,10 +163,23 @@ export default function Networks() {
       const metricsData = await metricsResponse.json();
       setMetrics(metricsData);
       
+      let newGraphImage: string | null = null;
       if (graphResponse.ok) {
         const graphData = await graphResponse.json();
-        setGraphImage(graphData.image);
+        newGraphImage = graphData.image;
+        setGraphImage(newGraphImage);
       }
+      
+      saveCachedAnalysis({
+        metrics: metricsData,
+        graphImage: newGraphImage,
+        sector,
+        yearStart,
+        yearEnd,
+        colorBy,
+        greyInternational,
+        selectedEdgeSources,
+      });
       
       toast({
         title: "Analysis Complete",
