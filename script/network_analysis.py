@@ -16,6 +16,7 @@ import matplotlib.pyplot as plt
 import matplotlib.cm as cm
 import networkx as nx
 from networkx.algorithms import community
+from fa2 import ForceAtlas2
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 import psycopg2
@@ -379,9 +380,27 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     
     fig, ax = plt.subplots(figsize=(14, 10))
     
+    # Use ForceAtlas2 layout algorithm
+    layout_algorithm = "ForceAtlas2"
     try:
-        pos = nx.kamada_kawai_layout(G, scale=2)
-    except:
+        forceatlas2 = ForceAtlas2(
+            outboundAttractionDistribution=True,
+            linLogMode=False,
+            adjustSizes=False,
+            edgeWeightInfluence=1.0,
+            jitterTolerance=1.0,
+            barnesHutOptimize=True,
+            barnesHutTheta=1.2,
+            multiThreaded=False,
+            scalingRatio=2.0,
+            strongGravityMode=False,
+            gravity=1.0,
+            verbose=False
+        )
+        pos = forceatlas2.forceatlas2_networkx_layout(G, pos=None, iterations=2000)
+    except Exception as e:
+        # Fallback to spring_layout if ForceAtlas2 fails
+        layout_algorithm = "Spring Layout"
         pos = nx.spring_layout(G, k=5, iterations=200, seed=42, scale=2)
     
     node_colors = []
@@ -485,6 +504,13 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     ax.set_title(f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}", 
                  fontsize=14, fontweight='bold', pad=20)
     ax.axis('off')
+    
+    # Add algorithm label in bottom-right corner
+    ax.text(0.98, 0.02, f"Layout: {layout_algorithm}", 
+            transform=ax.transAxes, fontsize=9, 
+            verticalalignment='bottom', horizontalalignment='right',
+            color='gray', style='italic',
+            bbox=dict(boxstyle='round,pad=0.3', facecolor='white', alpha=0.7, edgecolor='none'))
     
     plt.tight_layout()
     
