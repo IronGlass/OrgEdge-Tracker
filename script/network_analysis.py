@@ -382,12 +382,7 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     
     # Use graphviz sfdp layout algorithm (good for large networks)
     layout_algorithm = "sfdp (Graphviz)"
-    try:
-        pos = graphviz_layout(G, prog='sfdp')
-    except Exception as e:
-        # Fallback to spring_layout if graphviz fails
-        layout_algorithm = "Spring Layout"
-        pos = nx.spring_layout(G, k=5, iterations=200, seed=42, scale=2)
+    pos = graphviz_layout(G, prog='sfdp')
     
     node_colors = []
     legend_entries = {}
