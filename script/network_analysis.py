@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 import matplotlib.cm as cm
 import networkx as nx
 from networkx.algorithms import community
-from networkx.drawing.nx_pydot import graphviz_layout
+from networkx.drawing.nx_agraph import pygraphviz_layout
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 import psycopg2
@@ -382,7 +382,7 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     
     # Use graphviz sfdp layout algorithm (good for large networks)
     layout_algorithm = "sfdp (Graphviz)"
-    pos = graphviz_layout(G, prog='sfdp')
+    pos = pygraphviz_layout(G, prog='sfdp')
     
     node_colors = []
     legend_entries = {}
