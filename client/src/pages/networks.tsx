@@ -33,6 +33,7 @@ import {
   Palette,
   Image as ImageIcon,
   Filter,
+  RefreshCw,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
@@ -117,6 +118,7 @@ export default function Networks() {
     cached?.selectedEdgeSources || edgeSourceOptions.map(opt => opt.value)
   );
   const [isAnalyzing, setIsAnalyzing] = React.useState(false);
+  const [isRegeneratingGraph, setIsRegeneratingGraph] = React.useState(false);
   const [metrics, setMetrics] = React.useState<NetworkMetrics | null>(cached?.metrics || null);
   const [graphImage, setGraphImage] = React.useState<string | null>(cached?.graphImage || null);
 
@@ -193,6 +195,64 @@ export default function Networks() {
       });
     } finally {
       setIsAnalyzing(false);
+    }
+  };
+
+  const handleRegenerateGraph = async () => {
+    if (!metrics) {
+      toast({
+        title: "No Analysis",
+        description: "Please run an analysis first before regenerating the graph.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    setIsRegeneratingGraph(true);
+    try {
+      const graphResponse = await fetch("/api/network/graph", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sector,
+          yearStart: parseInt(yearStart),
+          yearEnd: parseInt(yearEnd),
+          colorBy,
+          greyInternational,
+          edgeTypes: selectedEdgeSources,
+        }),
+      });
+      
+      if (graphResponse.ok) {
+        const graphData = await graphResponse.json();
+        setGraphImage(graphData.image);
+        
+        saveCachedAnalysis({
+          metrics,
+          graphImage: graphData.image,
+          sector,
+          yearStart,
+          yearEnd,
+          colorBy,
+          greyInternational,
+          selectedEdgeSources,
+        });
+        
+        toast({
+          title: "Graph Updated",
+          description: "The visualization has been regenerated with new settings.",
+        });
+      } else {
+        throw new Error("Failed to regenerate graph");
+      }
+    } catch (error) {
+      toast({
+        title: "Regeneration Failed",
+        description: "Could not regenerate the graph. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsRegeneratingGraph(false);
     }
   };
 
@@ -383,6 +443,26 @@ export default function Networks() {
                   When "Grey" is on, non-US organizations appear grey
                 </p>
               </div>
+              
+              <Button
+                onClick={handleRegenerateGraph}
+                disabled={isRegeneratingGraph || !metrics}
+                variant="outline"
+                className="w-full"
+                data-testid="button-regenerate-graph"
+              >
+                {isRegeneratingGraph ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Regenerating...
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="w-4 h-4 mr-2" />
+                    Regenerate Graph
+                  </>
+                )}
+              </Button>
             </CardContent>
           </Card>
 
