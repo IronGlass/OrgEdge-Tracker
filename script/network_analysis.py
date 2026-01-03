@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 import matplotlib.cm as cm
 import networkx as nx
 from networkx.algorithms import community
-from fa2 import ForceAtlas2
+from fa2_modified import ForceAtlas2
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 import psycopg2
