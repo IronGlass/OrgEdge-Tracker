@@ -28,6 +28,14 @@ type_colors = {
     "Unknown": "#009e74",
 }
 
+edge_type_colors = {
+    "Conference": "#2ecc71",
+    "Membership": "#9b59b6",
+    "Article": "#e74c3c",
+    "Grant": "#3498db",
+    "Multiple": "#f39c12",
+}
+
 INTERNATIONAL_GREY = "#9CA3AF"
 
 USA_COUNTRY_VARIANTS = {
@@ -207,16 +215,34 @@ def get_node_attributes():
     return mock_node_attributes
 
 def build_graph(relationships: list) -> nx.Graph:
-    """Build a NetworkX graph from relationships."""
+    """Build a NetworkX graph from relationships.
+    
+    If multiple edges exist between the same node pair (regardless of type),
+    they are consolidated into a single edge with type 'Multiple'.
+    """
     G = nx.Graph()
     node_attributes = get_node_attributes()
+    
+    edge_info_map = {}
     
     for rel in relationships:
         source = rel["source"].strip() if rel["source"] else rel["source"]
         target = rel["target"].strip() if rel["target"] else rel["target"]
-        G.add_edge(source, target, 
-                   type=rel["type"], 
-                   year=rel["year"])
+        edge_key = tuple(sorted([source, target]))
+        rel_type = rel["type"]
+        
+        if edge_key not in edge_info_map:
+            edge_info_map[edge_key] = {"count": 0, "types": set()}
+        edge_info_map[edge_key]["count"] += 1
+        edge_info_map[edge_key]["types"].add(rel_type)
+    
+    for (source, target), info in edge_info_map.items():
+        if info["count"] > 1:
+            edge_type = "Multiple"
+        else:
+            edge_type = list(info["types"])[0]
+        G.add_edge(source, target, type=edge_type)
+    
     for node in G.nodes():
         trimmed_node = node.strip() if node else node
         attrs = node_attributes.get(trimmed_node, {"type": "Unknown", "year_founded": 2000, "country": "USA"})
@@ -424,21 +450,35 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     else:
         node_colors = ["#3B82F6"] * G.number_of_nodes()
     
-    nx.draw_networkx_edges(G, pos, ax=ax, edge_color='#CBD5E1', width=1.5, alpha=0.7)
+    edge_colors = []
+    edge_legend_entries = {}
+    for u, v, data in G.edges(data=True):
+        edge_type = data.get("type", "Unknown")
+        color = edge_type_colors.get(edge_type, "#CBD5E1")
+        edge_colors.append(color)
+        if edge_type not in edge_legend_entries:
+            edge_legend_entries[edge_type] = color
     
-    nx.draw_networkx_nodes(G, pos, ax=ax, node_color=node_colors, node_size=800, 
-                           edgecolors='white', linewidths=2)
+    nx.draw_networkx_edges(G, pos, ax=ax, edge_color=edge_colors, width=1.5, alpha=0.8)
     
-    degrees = dict(G.degree())
-    top_20_nodes = sorted(degrees.keys(), key=lambda x: degrees[x], reverse=True)[:20]
-    labels = {node: node if len(node) <= 15 else node[:12] + "..." for node in top_20_nodes}
-    nx.draw_networkx_labels(G, pos, labels, ax=ax, font_size=8, font_weight='bold')
+    nx.draw_networkx_nodes(G, pos, ax=ax, node_color=node_colors, node_size=200, 
+                           edgecolors='white', linewidths=1)
+    
+    legend_handles = []
     
     if legend_entries and color_by != "year":
-        legend_handles = [plt.Line2D([0], [0], marker='o', color='w', 
-                                      markerfacecolor=color, markersize=10, label=label)
-                          for label, color in legend_entries.items()]
-        ax.legend(handles=legend_handles, loc='upper left', framealpha=0.9)
+        legend_handles.extend([plt.Line2D([0], [0], marker='o', color='w', 
+                                      markerfacecolor=color, markersize=8, label=label)
+                          for label, color in legend_entries.items()])
+    
+    if edge_legend_entries:
+        legend_handles.append(plt.Line2D([0], [0], color='none', label=''))
+        legend_handles.append(plt.Line2D([0], [0], color='none', label='Edge Types:'))
+        legend_handles.extend([plt.Line2D([0], [0], color=color, linewidth=2, label=label)
+                          for label, color in edge_legend_entries.items()])
+    
+    if legend_handles:
+        ax.legend(handles=legend_handles, loc='upper left', framealpha=0.9, fontsize=8)
     
     sector_title = sector.replace("-", " ").title()
     intl_suffix = " (International: Grey)" if grey_international else ""
