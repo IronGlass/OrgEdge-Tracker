@@ -46,6 +46,8 @@ import {
   FileSpreadsheet,
   ChevronLeft,
   ChevronRight,
+  RefreshCw,
+  Replace,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -147,6 +149,12 @@ export default function Relationships() {
     missingOrganizations: string[];
   } | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  
+  const [isRefreshingVerification, setIsRefreshingVerification] = React.useState(false);
+  const [bulkReplaceDialogOpen, setBulkReplaceDialogOpen] = React.useState(false);
+  const [bulkReplaceOldName, setBulkReplaceOldName] = React.useState("");
+  const [bulkReplaceNewName, setBulkReplaceNewName] = React.useState("");
+  const [isBulkReplacing, setIsBulkReplacing] = React.useState(false);
 
   const { data: relationships = [], isLoading } = useQuery<Relationship[]>({
     queryKey: ["/api/relationships", activeGroup],
@@ -342,6 +350,81 @@ export default function Relationships() {
     }
   };
 
+  const handleRefreshVerification = async () => {
+    setIsRefreshingVerification(true);
+    try {
+      const response = await fetch(`/api/relationships/${activeGroup}/refresh-verification`, {
+        method: "POST",
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to refresh verification");
+      }
+
+      const result = await response.json();
+      toast({
+        title: "Verification Refreshed",
+        description: result.message,
+      });
+
+      queryClient.invalidateQueries({ queryKey: ["/api/relationships", activeGroup] });
+    } catch (error) {
+      toast({
+        title: "Refresh Failed",
+        description: error instanceof Error ? error.message : "Could not refresh verification",
+        variant: "destructive",
+      });
+    } finally {
+      setIsRefreshingVerification(false);
+    }
+  };
+
+  const handleBulkReplace = async () => {
+    if (!bulkReplaceOldName.trim() || !bulkReplaceNewName.trim()) {
+      toast({
+        title: "Missing Information",
+        description: "Both old name and new name are required",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsBulkReplacing(true);
+    try {
+      const response = await fetch(`/api/relationships/${activeGroup}/bulk-replace`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ 
+          oldName: bulkReplaceOldName.trim(), 
+          newName: bulkReplaceNewName.trim() 
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to bulk replace");
+      }
+
+      const result = await response.json();
+      toast({
+        title: "Bulk Replace Complete",
+        description: result.message,
+      });
+
+      setBulkReplaceDialogOpen(false);
+      setBulkReplaceOldName("");
+      setBulkReplaceNewName("");
+      queryClient.invalidateQueries({ queryKey: ["/api/relationships", activeGroup] });
+    } catch (error) {
+      toast({
+        title: "Replace Failed",
+        description: error instanceof Error ? error.message : "Could not complete bulk replace",
+        variant: "destructive",
+      });
+    } finally {
+      setIsBulkReplacing(false);
+    }
+  };
+
   return (
     <div className="p-6 space-y-6">
       <input
@@ -375,6 +458,79 @@ export default function Relationships() {
           </TabsList>
 
           <div className="flex items-center gap-3">
+            <Button 
+              variant="outline" 
+              className="gap-2" 
+              onClick={handleRefreshVerification}
+              disabled={isRefreshingVerification}
+              data-testid="button-refresh-verification"
+            >
+              {isRefreshingVerification ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <RefreshCw className="w-4 h-4" />
+              )}
+              Refresh Verification
+            </Button>
+
+            <Dialog open={bulkReplaceDialogOpen} onOpenChange={setBulkReplaceDialogOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline" className="gap-2" data-testid="button-bulk-replace">
+                  <Replace className="w-4 h-4" />
+                  Bulk Replace
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-[500px]">
+                <DialogHeader>
+                  <DialogTitle>Bulk Replace Organization Name</DialogTitle>
+                  <DialogDescription>
+                    Replace all occurrences of an organization name in {groupConfigs[activeGroup].label} relationships. This only affects the relationships table, not the organizations table.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 py-4">
+                  <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="bulk-old-name" className="text-right">
+                      Old Name
+                    </Label>
+                    <Input 
+                      id="bulk-old-name" 
+                      placeholder="Current organization name" 
+                      className="col-span-3" 
+                      value={bulkReplaceOldName}
+                      onChange={(e) => setBulkReplaceOldName(e.target.value)}
+                      data-testid="input-bulk-old-name" 
+                    />
+                  </div>
+                  <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="bulk-new-name" className="text-right">
+                      New Name
+                    </Label>
+                    <Input 
+                      id="bulk-new-name" 
+                      placeholder="New organization name" 
+                      className="col-span-3" 
+                      value={bulkReplaceNewName}
+                      onChange={(e) => setBulkReplaceNewName(e.target.value)}
+                      data-testid="input-bulk-new-name" 
+                    />
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setBulkReplaceDialogOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button 
+                    onClick={handleBulkReplace} 
+                    disabled={isBulkReplacing || !bulkReplaceOldName.trim() || !bulkReplaceNewName.trim()}
+                    data-testid="button-confirm-bulk-replace"
+                  >
+                    {isBulkReplacing && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                    Replace All
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+
             <Button variant="outline" className="gap-2" onClick={openFileDialog} data-testid="button-import-relationships">
               <Upload className="w-4 h-4" />
               Import to {groupConfigs[activeGroup].label}

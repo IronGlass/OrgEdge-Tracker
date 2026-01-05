@@ -495,6 +495,46 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/relationships/:group/refresh-verification", async (req, res) => {
+    try {
+      const group = req.params.group;
+      if (group !== "e-textiles" && group !== "sustainable") {
+        return res.status(400).json({ message: "Invalid group. Must be 'e-textiles' or 'sustainable'" });
+      }
+      const updatedCount = await storage.refreshVerificationFlags(group);
+      res.json({ 
+        message: `Refreshed verification flags for ${updatedCount} relationships`,
+        count: updatedCount 
+      });
+    } catch (error) {
+      console.error("Error refreshing verification flags:", error);
+      res.status(500).json({ message: "Failed to refresh verification flags" });
+    }
+  });
+
+  app.post("/api/relationships/:group/bulk-replace", async (req, res) => {
+    try {
+      const group = req.params.group;
+      if (group !== "e-textiles" && group !== "sustainable") {
+        return res.status(400).json({ message: "Invalid group. Must be 'e-textiles' or 'sustainable'" });
+      }
+      
+      const { oldName, newName } = req.body;
+      if (!oldName || !newName) {
+        return res.status(400).json({ message: "Both oldName and newName are required" });
+      }
+      
+      const updatedCount = await storage.bulkReplaceOrgName(group, oldName, newName);
+      res.json({ 
+        message: `Replaced "${oldName}" with "${newName}" in ${updatedCount} relationships`,
+        count: updatedCount 
+      });
+    } catch (error) {
+      console.error("Error bulk replacing organization name:", error);
+      res.status(500).json({ message: "Failed to bulk replace organization name" });
+    }
+  });
+
   app.post("/api/pipeline/start", async (req, res) => {
     try {
       if (pipelineState.status === "running") {

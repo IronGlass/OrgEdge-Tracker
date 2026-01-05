@@ -160,6 +160,69 @@ export class DbStorage implements IStorage {
     const result = await db.delete(relationships).where(eq(relationships.id, id)).returning();
     return result.length > 0;
   }
+
+  async refreshVerificationFlags(group: string): Promise<number> {
+    const allOrgs = await db.select().from(organizations);
+    const orgNames = new Set(allOrgs.map(org => org.name.toLowerCase().trim()));
+    
+    const groupRels = await db.select().from(relationships).where(eq(relationships.group, group as "e-textiles" | "sustainable"));
+    
+    let updatedCount = 0;
+    for (const rel of groupRels) {
+      const sourceNeedsVerification = !orgNames.has(rel.sourceOrg.toLowerCase().trim());
+      const targetNeedsVerification = !orgNames.has(rel.targetOrg.toLowerCase().trim());
+      
+      if (rel.sourceNeedsVerification !== sourceNeedsVerification || rel.targetNeedsVerification !== targetNeedsVerification) {
+        await db.update(relationships)
+          .set({ sourceNeedsVerification, targetNeedsVerification })
+          .where(eq(relationships.id, rel.id));
+        updatedCount++;
+      }
+    }
+    
+    return updatedCount;
+  }
+
+  async bulkReplaceOrgName(group: string, oldName: string, newName: string): Promise<number> {
+    const allOrgs = await db.select().from(organizations);
+    const orgNames = new Set(allOrgs.map(org => org.name.toLowerCase().trim()));
+    const newNameExists = orgNames.has(newName.toLowerCase().trim());
+    
+    const groupRels = await db.select().from(relationships).where(eq(relationships.group, group as "e-textiles" | "sustainable"));
+    
+    let updatedCount = 0;
+    for (const rel of groupRels) {
+      let sourceOrg = rel.sourceOrg;
+      let targetOrg = rel.targetOrg;
+      let needsUpdate = false;
+      
+      if (rel.sourceOrg.toLowerCase().trim() === oldName.toLowerCase().trim()) {
+        sourceOrg = newName;
+        needsUpdate = true;
+      }
+      if (rel.targetOrg.toLowerCase().trim() === oldName.toLowerCase().trim()) {
+        targetOrg = newName;
+        needsUpdate = true;
+      }
+      
+      if (needsUpdate) {
+        const sourceNeedsVerification = !orgNames.has(sourceOrg.toLowerCase().trim());
+        const targetNeedsVerification = !orgNames.has(targetOrg.toLowerCase().trim());
+        
+        await db.update(relationships)
+          .set({ 
+            sourceOrg, 
+            targetOrg, 
+            sourceNeedsVerification: sourceOrg === newName ? !newNameExists : sourceNeedsVerification,
+            targetNeedsVerification: targetOrg === newName ? !newNameExists : targetNeedsVerification,
+          })
+          .where(eq(relationships.id, rel.id));
+        updatedCount++;
+      }
+    }
+    
+    return updatedCount;
+  }
 }
 
 export const storage = new DbStorage();
