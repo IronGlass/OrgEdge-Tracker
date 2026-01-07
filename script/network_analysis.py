@@ -672,28 +672,91 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
                            edgecolors='white', linewidths=1)
     
     # Add number labels for top 20 closeness centrality nodes with annotation lines
-    # Calculate offset positions to avoid overlap - spread labels in different directions
+    # Position labels toward the nearest graph edge to avoid overlap
+    xlim = ax.get_xlim()
+    ylim = ax.get_ylim()
+    x_min, x_max = xlim
+    y_min, y_max = ylim
+    x_range = x_max - x_min
+    y_range = y_max - y_min
+    
+    # Calculate margin from edge for label placement
+    margin_x = x_range * 0.08
+    margin_y = y_range * 0.08
+    
+    # First pass: assign each node to an edge
+    edge_assignments = {'left': [], 'right': [], 'top': [], 'bottom': []}
+    
     for node, rank in top20_nodes.items():
         if node in pos:
             x, y = pos[node]
-            # Calculate offset angle based on rank to spread labels around
-            angle = (rank - 1) * (2 * math.pi / 20)  # Distribute evenly around circle
-            # Get axis limits to calculate appropriate offset distance
-            xlim = ax.get_xlim()
-            ylim = ax.get_ylim()
-            offset_scale_x = (xlim[1] - xlim[0]) * 0.08
-            offset_scale_y = (ylim[1] - ylim[0]) * 0.08
-            offset_x = math.cos(angle) * offset_scale_x
-            offset_y = math.sin(angle) * offset_scale_y
             
-            # Position label at offset with line pointing to node
-            ax.annotate(str(rank), 
-                       xy=(x, y),  # Point to the node
-                       xytext=(x + offset_x, y + offset_y),  # Label position
-                       fontsize=11, fontweight='bold',
-                       ha='center', va='center', color='white',
-                       bbox=dict(boxstyle='circle,pad=0.3', facecolor='#1e40af', edgecolor='white', linewidth=1.5),
-                       arrowprops=dict(arrowstyle='-', color='#1e40af', linewidth=1.5, shrinkA=0, shrinkB=5))
+            # Calculate distance to each edge
+            dist_left = x - x_min
+            dist_right = x_max - x
+            dist_bottom = y - y_min
+            dist_top = y_max - y
+            
+            # Find nearest edge
+            min_dist = min(dist_left, dist_right, dist_bottom, dist_top)
+            
+            if min_dist == dist_left:
+                edge_assignments['left'].append((node, rank, x, y))
+            elif min_dist == dist_right:
+                edge_assignments['right'].append((node, rank, x, y))
+            elif min_dist == dist_top:
+                edge_assignments['top'].append((node, rank, x, y))
+            else:
+                edge_assignments['bottom'].append((node, rank, x, y))
+    
+    # Second pass: sort and distribute labels evenly along each edge
+    # Left edge: sort by y, distribute vertically
+    left_nodes = sorted(edge_assignments['left'], key=lambda n: n[3])  # sort by y
+    if left_nodes:
+        spacing = (y_range - 2*margin_y) / max(len(left_nodes), 1)
+        for i, (node, rank, x, y) in enumerate(left_nodes):
+            label_x = x_min + margin_x
+            label_y = y_min + margin_y + (i + 0.5) * spacing
+            ax.annotate(str(rank), xy=(x, y), xytext=(label_x, label_y),
+                       fontsize=12, fontweight='bold', ha='center', va='center', color='white',
+                       bbox=dict(boxstyle='circle,pad=0.35', facecolor='#2563eb', edgecolor='white', linewidth=2),
+                       arrowprops=dict(arrowstyle='-', color='#1d4ed8', linewidth=2, shrinkA=0, shrinkB=5))
+    
+    # Right edge: sort by y, distribute vertically
+    right_nodes = sorted(edge_assignments['right'], key=lambda n: n[3])  # sort by y
+    if right_nodes:
+        spacing = (y_range - 2*margin_y) / max(len(right_nodes), 1)
+        for i, (node, rank, x, y) in enumerate(right_nodes):
+            label_x = x_max - margin_x
+            label_y = y_min + margin_y + (i + 0.5) * spacing
+            ax.annotate(str(rank), xy=(x, y), xytext=(label_x, label_y),
+                       fontsize=12, fontweight='bold', ha='center', va='center', color='white',
+                       bbox=dict(boxstyle='circle,pad=0.35', facecolor='#2563eb', edgecolor='white', linewidth=2),
+                       arrowprops=dict(arrowstyle='-', color='#1d4ed8', linewidth=2, shrinkA=0, shrinkB=5))
+    
+    # Top edge: sort by x, distribute horizontally
+    top_nodes = sorted(edge_assignments['top'], key=lambda n: n[2])  # sort by x
+    if top_nodes:
+        spacing = (x_range - 2*margin_x) / max(len(top_nodes), 1)
+        for i, (node, rank, x, y) in enumerate(top_nodes):
+            label_x = x_min + margin_x + (i + 0.5) * spacing
+            label_y = y_max - margin_y
+            ax.annotate(str(rank), xy=(x, y), xytext=(label_x, label_y),
+                       fontsize=12, fontweight='bold', ha='center', va='center', color='white',
+                       bbox=dict(boxstyle='circle,pad=0.35', facecolor='#2563eb', edgecolor='white', linewidth=2),
+                       arrowprops=dict(arrowstyle='-', color='#1d4ed8', linewidth=2, shrinkA=0, shrinkB=5))
+    
+    # Bottom edge: sort by x, distribute horizontally
+    bottom_nodes = sorted(edge_assignments['bottom'], key=lambda n: n[2])  # sort by x
+    if bottom_nodes:
+        spacing = (x_range - 2*margin_x) / max(len(bottom_nodes), 1)
+        for i, (node, rank, x, y) in enumerate(bottom_nodes):
+            label_x = x_min + margin_x + (i + 0.5) * spacing
+            label_y = y_min + margin_y
+            ax.annotate(str(rank), xy=(x, y), xytext=(label_x, label_y),
+                       fontsize=12, fontweight='bold', ha='center', va='center', color='white',
+                       bbox=dict(boxstyle='circle,pad=0.35', facecolor='#2563eb', edgecolor='white', linewidth=2),
+                       arrowprops=dict(arrowstyle='-', color='#1d4ed8', linewidth=2, shrinkA=0, shrinkB=5))
     
     legend_handles = []
     
