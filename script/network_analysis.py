@@ -383,9 +383,8 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     fig, ax = plt.subplots(figsize=(14, 10))
     
     # Use graphviz sfdp layout algorithm (good for large networks)
-    # start=42 for reproducible layouts, K=2 for node spacing, overlap_scaling=100 to reduce overlap
     layout_algorithm = "sfdp (Graphviz)"
-    pos = pygraphviz_layout(G, prog='sfdp', args='-Gstart=42 -GK=2 -Goverlap_scaling=100')
+    pos = pygraphviz_layout(G, prog='sfdp', args='-Gstart=1 -GK=5')
     
     node_colors = []
     legend_entries = {}
@@ -453,16 +452,35 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     else:
         node_colors = ["#3B82F6"] * G.number_of_nodes()
     
-    edge_colors = []
+    # Separate edges by type for layered drawing (Conference on bottom, others on top)
+    conference_edges = []
+    conference_colors = []
+    other_edges = []
+    other_colors = []
     edge_legend_entries = {}
+    
     for u, v, data in G.edges(data=True):
         edge_type = data.get("type", "Unknown")
         color = edge_type_colors.get(edge_type, "#CBD5E1")
-        edge_colors.append(color)
         if edge_type not in edge_legend_entries:
             edge_legend_entries[edge_type] = color
+        
+        if edge_type == "Conference":
+            conference_edges.append((u, v))
+            conference_colors.append(color)
+        else:
+            other_edges.append((u, v))
+            other_colors.append(color)
     
-    nx.draw_networkx_edges(G, pos, ax=ax, edge_color=edge_colors, width=1.5, alpha=0.8)
+    # Draw Conference edges first (bottom layer)
+    if conference_edges:
+        nx.draw_networkx_edges(G, pos, ax=ax, edgelist=conference_edges, 
+                               edge_color=conference_colors, width=1.5, alpha=0.8)
+    
+    # Draw other edges on top (including Multiple, Membership, Article, Grant)
+    if other_edges:
+        nx.draw_networkx_edges(G, pos, ax=ax, edgelist=other_edges, 
+                               edge_color=other_colors, width=1.5, alpha=0.8)
     
     nx.draw_networkx_nodes(G, pos, ax=ax, node_color=node_colors, node_size=200, 
                            edgecolors='white', linewidths=1)
