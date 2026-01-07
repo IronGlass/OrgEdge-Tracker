@@ -511,10 +511,6 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     ax.set_title(title_text, fontsize=16, fontweight='bold', pad=20)
     ax.axis('off')
     
-    if legend_handles:
-        ax.legend(handles=legend_handles, loc='upper left', 
-                 bbox_to_anchor=(0.0, 0.98), framealpha=0.5, fontsize=10, prop={'size': 10})
-    
     ax.text(0.98, 0.02, f"Layout: {layout_algorithm}", 
             transform=ax.transAxes, fontsize=12,
             verticalalignment='bottom', horizontalalignment='right',
@@ -522,6 +518,10 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
             bbox=dict(boxstyle='round,pad=0.3', facecolor='white', alpha=0.7, edgecolor='none'))
     
     plt.tight_layout()
+    
+    if legend_handles:
+        ax.legend(handles=legend_handles, loc='upper left', 
+                 bbox_to_anchor=(0.0, 1.0), framealpha=0.5, fontsize=10, prop={'size': 10})
     
     buffer = BytesIO()
     fig.savefig(buffer, format='png', dpi=150, bbox_inches='tight', 
