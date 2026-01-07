@@ -773,6 +773,57 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/network/graph-enhanced", async (req, res) => {
+    try {
+      const { sector, yearStart, yearEnd, colorBy, greyInternational, edgeTypes } = req.body;
+      const edgeTypesArg = !Array.isArray(edgeTypes) ? "all" : edgeTypes.length === 0 ? "none" : edgeTypes.join(",");
+      
+      const pythonProcess = spawn("python", [
+        "script/network_analysis.py",
+        "render_enhanced",
+        sector || "e-textiles",
+        String(yearStart || 2018),
+        String(yearEnd || 2024),
+        colorBy || "type",
+        greyInternational ? "true" : "false",
+        edgeTypesArg,
+      ], {
+        cwd: process.cwd(),
+        env: process.env,
+      });
+
+      const chunks: Buffer[] = [];
+      let errorOutput = "";
+
+      pythonProcess.stdout.on("data", (data) => {
+        chunks.push(Buffer.from(data));
+      });
+
+      pythonProcess.stderr.on("data", (data) => {
+        errorOutput += data.toString();
+      });
+
+      pythonProcess.on("close", (code) => {
+        if (code === 0 && chunks.length > 0) {
+          const buffer = Buffer.concat(chunks);
+          const base64 = buffer.toString("base64");
+          res.json({ image: `data:image/png;base64,${base64}` });
+        } else {
+          console.error("Enhanced graph render failed:", errorOutput);
+          res.status(500).json({ message: "Failed to render enhanced graph" });
+        }
+      });
+
+      pythonProcess.on("error", (err) => {
+        console.error("Enhanced graph render error:", err);
+        res.status(500).json({ message: "Failed to render enhanced graph" });
+      });
+    } catch (error) {
+      console.error("Error rendering enhanced graph:", error);
+      res.status(500).json({ message: "Failed to render enhanced graph" });
+    }
+  });
+
   app.post("/api/network/export", async (req, res) => {
     try {
       const { sector, yearStart, yearEnd, metrics } = req.body;

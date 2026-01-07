@@ -37,6 +37,8 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
@@ -127,6 +129,8 @@ export default function Networks() {
   const [isRegeneratingGraph, setIsRegeneratingGraph] = React.useState(false);
   const [metrics, setMetrics] = React.useState<NetworkMetrics | null>(cached?.metrics || null);
   const [graphImage, setGraphImage] = React.useState<string | null>(cached?.graphImage || null);
+  const [graphImageEnhanced, setGraphImageEnhanced] = React.useState<string | null>(null);
+  const [currentSlide, setCurrentSlide] = React.useState(0);
   const [sortColumn, setSortColumn] = React.useState<SortColumn>(null);
   const [sortDirection, setSortDirection] = React.useState<SortDirection>("desc");
 
@@ -171,8 +175,18 @@ export default function Networks() {
 
   const handleAnalyze = async () => {
     setIsAnalyzing(true);
+    setCurrentSlide(0);
     try {
-      const [metricsResponse, graphResponse] = await Promise.all([
+      const graphParams = {
+        sector,
+        yearStart: parseInt(yearStart),
+        yearEnd: parseInt(yearEnd),
+        colorBy,
+        greyInternational,
+        edgeTypes: selectedEdgeSources,
+      };
+
+      const [metricsResponse, graphResponse, graphEnhancedResponse] = await Promise.all([
         fetch("/api/network/analyze", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -186,14 +200,12 @@ export default function Networks() {
         fetch("/api/network/graph", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sector,
-            yearStart: parseInt(yearStart),
-            yearEnd: parseInt(yearEnd),
-            colorBy,
-            greyInternational,
-            edgeTypes: selectedEdgeSources,
-          }),
+          body: JSON.stringify(graphParams),
+        }),
+        fetch("/api/network/graph-enhanced", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(graphParams),
         }),
       ]);
       
@@ -209,6 +221,11 @@ export default function Networks() {
         const graphData = await graphResponse.json();
         newGraphImage = graphData.image;
         setGraphImage(newGraphImage);
+      }
+
+      if (graphEnhancedResponse.ok) {
+        const enhancedData = await graphEnhancedResponse.json();
+        setGraphImageEnhanced(enhancedData.image);
       }
       
       saveCachedAnalysis({
@@ -249,18 +266,27 @@ export default function Networks() {
     
     setIsRegeneratingGraph(true);
     try {
-      const graphResponse = await fetch("/api/network/graph", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sector,
-          yearStart: parseInt(yearStart),
-          yearEnd: parseInt(yearEnd),
-          colorBy,
-          greyInternational,
-          edgeTypes: selectedEdgeSources,
+      const graphParams = {
+        sector,
+        yearStart: parseInt(yearStart),
+        yearEnd: parseInt(yearEnd),
+        colorBy,
+        greyInternational,
+        edgeTypes: selectedEdgeSources,
+      };
+
+      const [graphResponse, graphEnhancedResponse] = await Promise.all([
+        fetch("/api/network/graph", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(graphParams),
         }),
-      });
+        fetch("/api/network/graph-enhanced", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(graphParams),
+        }),
+      ]);
       
       if (graphResponse.ok) {
         const graphData = await graphResponse.json();
@@ -276,14 +302,17 @@ export default function Networks() {
           greyInternational,
           selectedEdgeSources,
         });
-        
-        toast({
-          title: "Graph Updated",
-          description: "The visualization has been regenerated with new settings.",
-        });
-      } else {
-        throw new Error("Failed to regenerate graph");
       }
+
+      if (graphEnhancedResponse.ok) {
+        const enhancedData = await graphEnhancedResponse.json();
+        setGraphImageEnhanced(enhancedData.image);
+      }
+        
+      toast({
+        title: "Graph Updated",
+        description: "The visualization has been regenerated with new settings.",
+      });
     } catch (error) {
       toast({
         title: "Regeneration Failed",
@@ -606,10 +635,21 @@ export default function Networks() {
             <TabsContent value="graph" className="mt-4">
               <Card>
                 <CardHeader>
-                  <CardTitle>Network Visualization</CardTitle>
-                  <CardDescription>
-                    Visual representation of the organizational network
-                  </CardDescription>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <CardTitle>Network Visualization</CardTitle>
+                      <CardDescription>
+                        Visual representation of the organizational network
+                      </CardDescription>
+                    </div>
+                    {graphImage && graphImageEnhanced && (
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <span className="font-medium">
+                          {currentSlide === 0 ? "Version 1: Clean Graph" : "Version 2: With Metrics"}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 </CardHeader>
                 <CardContent>
                   {!graphImage ? (
@@ -618,13 +658,52 @@ export default function Networks() {
                       <p>Run an analysis to generate the network graph</p>
                     </div>
                   ) : (
-                    <div className="flex justify-center">
-                      <img 
-                        src={graphImage} 
-                        alt="Network Graph" 
-                        className="max-w-full rounded-lg border"
-                        data-testid="network-graph-image"
-                      />
+                    <div className="relative">
+                      <div className="flex justify-center">
+                        <img 
+                          src={currentSlide === 0 ? graphImage : (graphImageEnhanced || graphImage)} 
+                          alt={currentSlide === 0 ? "Network Graph" : "Network Graph with Metrics"} 
+                          className="max-w-full rounded-lg border"
+                          data-testid="network-graph-image"
+                        />
+                      </div>
+                      
+                      {graphImageEnhanced && (
+                        <>
+                          <button
+                            onClick={() => setCurrentSlide(prev => prev === 0 ? 1 : 0)}
+                            className="absolute left-2 top-1/2 -translate-y-1/2 bg-white/90 hover:bg-white rounded-full p-2 shadow-lg border transition-colors"
+                            data-testid="slide-prev"
+                          >
+                            <ChevronLeft className="h-6 w-6 text-gray-700" />
+                          </button>
+                          <button
+                            onClick={() => setCurrentSlide(prev => prev === 0 ? 1 : 0)}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 bg-white/90 hover:bg-white rounded-full p-2 shadow-lg border transition-colors"
+                            data-testid="slide-next"
+                          >
+                            <ChevronRight className="h-6 w-6 text-gray-700" />
+                          </button>
+                          
+                          <div className="flex justify-center gap-2 mt-4">
+                            <button
+                              onClick={() => setCurrentSlide(0)}
+                              className={`w-3 h-3 rounded-full transition-colors ${currentSlide === 0 ? 'bg-primary' : 'bg-gray-300 hover:bg-gray-400'}`}
+                              data-testid="slide-dot-0"
+                            />
+                            <button
+                              onClick={() => setCurrentSlide(1)}
+                              className={`w-3 h-3 rounded-full transition-colors ${currentSlide === 1 ? 'bg-primary' : 'bg-gray-300 hover:bg-gray-400'}`}
+                              data-testid="slide-dot-1"
+                            />
+                          </div>
+                          
+                          <div className="flex justify-center gap-4 mt-2 text-xs text-muted-foreground">
+                            <span className={currentSlide === 0 ? 'font-medium text-foreground' : ''}>Version 1</span>
+                            <span className={currentSlide === 1 ? 'font-medium text-foreground' : ''}>Version 2</span>
+                          </div>
+                        </>
+                      )}
                     </div>
                   )}
                 </CardContent>
