@@ -505,20 +505,15 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     
     sector_title = sector.replace("-", " ").title()
     intl_suffix = " (International: Grey)" if grey_international else ""
-    ax.set_title(f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}", 
-                 fontsize=16, fontweight='bold', pad=20)
+    num_nodes = G.number_of_nodes()
+    num_edges = G.number_of_edges()
+    title_text = f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}\nNodes: {num_nodes}  |  Edges: {num_edges}"
+    ax.set_title(title_text, fontsize=16, fontweight='bold', pad=20)
     ax.axis('off')
     
     if legend_handles:
         ax.legend(handles=legend_handles, loc='upper left', 
-                 bbox_to_anchor=(0.0, 1.0), framealpha=0.5, fontsize=10, prop={'size': 10})
-    
-    num_nodes = G.number_of_nodes()
-    num_edges = G.number_of_edges()
-    ax.text(0.5, -0.02, f"Nodes: {num_nodes}  |  Edges: {num_edges}", 
-            transform=ax.transAxes, fontsize=12,
-            verticalalignment='top', horizontalalignment='center',
-            color='#475569')
+                 bbox_to_anchor=(0.0, 0.98), framealpha=0.5, fontsize=10, prop={'size': 10})
     
     ax.text(0.98, 0.02, f"Layout: {layout_algorithm}", 
             transform=ax.transAxes, fontsize=12,
@@ -535,8 +530,13 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     buffer.seek(0)
     return buffer.getvalue()
 
-def render_base_network(sector: str, year_start: int, year_end: int, color_by: str = "type", grey_international: bool = False, edge_types: list = None, include_legend: bool = True) -> tuple:
-    """Render base network graph without legend, returning PNG bytes and metadata."""
+def render_base_network(sector: str, year_start: int, year_end: int, color_by: str = "type", grey_international: bool = False, edge_types: list = None, include_legend: bool = True, include_rank_labels: bool = False) -> tuple:
+    """Render base network graph, returning PNG bytes and metadata.
+    
+    Args:
+        include_legend: If True, draw the type/edge legend
+        include_rank_labels: If True, draw numbered labels for top 15 closeness centrality nodes
+    """
     plt.rcParams['font.family'] = 'sans-serif'
     plt.rcParams['font.size'] = 12
     
@@ -647,18 +647,81 @@ def render_base_network(sector: str, year_start: int, year_end: int, color_by: s
     nx.draw_networkx_nodes(G, pos, ax=ax, node_color=node_colors, node_size=200, 
                            edgecolors='white', linewidths=1)
     
+    network_metrics = compute_network_metrics(G)
+    try:
+        closeness_cent = nx.closeness_centrality(G)
+    except:
+        closeness_cent = {n: 0 for n in G.nodes()}
+    sorted_closeness = sorted(closeness_cent.items(), key=lambda x: x[1], reverse=True)[:15]
+    
+    if include_rank_labels:
+        top15_nodes = {node: rank+1 for rank, (node, _) in enumerate(sorted_closeness)}
+        
+        xlim = ax.get_xlim()
+        ylim = ax.get_ylim()
+        x_range = xlim[1] - xlim[0]
+        label_radius = x_range * 0.03
+        
+        label_positions = {}
+        for node, rank in top15_nodes.items():
+            if node in pos:
+                x, y = pos[node]
+                label_positions[rank] = {'x': x, 'y': y, 'node_x': x, 'node_y': y}
+        
+        for iteration in range(10):
+            ranks = sorted(label_positions.keys())
+            for i, rank1 in enumerate(ranks):
+                for rank2 in ranks[i+1:]:
+                    pos1 = label_positions[rank1]
+                    pos2 = label_positions[rank2]
+                    dx = pos2['x'] - pos1['x']
+                    dy = pos2['y'] - pos1['y']
+                    dist = math.sqrt(dx*dx + dy*dy)
+                    min_dist = label_radius * 2.5
+                    if dist < min_dist and dist > 0:
+                        overlap = min_dist - dist
+                        push_x = (dx / dist) * overlap * 0.6
+                        push_y = (dy / dist) * overlap * 0.6
+                        label_positions[rank2]['x'] += push_x
+                        label_positions[rank2]['y'] += push_y
+                    elif dist == 0:
+                        label_positions[rank2]['x'] += label_radius * 2
+        
+        for rank, lpos in label_positions.items():
+            dx = lpos['x'] - lpos['node_x']
+            dy = lpos['y'] - lpos['node_y']
+            moved_dist = math.sqrt(dx*dx + dy*dy)
+            
+            if moved_dist > label_radius * 0.5:
+                ax.annotate(str(rank), 
+                           xy=(lpos['node_x'], lpos['node_y']), 
+                           xytext=(lpos['x'], lpos['y']),
+                           fontsize=12, fontweight='bold', ha='center', va='center', color='black',
+                           bbox=dict(boxstyle='circle,pad=0.3', facecolor='white', edgecolor='black', linewidth=1.5),
+                           arrowprops=dict(arrowstyle='-', color='black', linewidth=1, shrinkA=0, shrinkB=5))
+            else:
+                ax.annotate(str(rank), 
+                           xy=(lpos['node_x'], lpos['node_y']), 
+                           fontsize=12, fontweight='bold', ha='center', va='center', color='black',
+                           bbox=dict(boxstyle='circle,pad=0.3', facecolor='white', edgecolor='black', linewidth=1.5))
+    
     sector_title = sector.replace("-", " ").title()
     intl_suffix = " (International: Grey)" if grey_international else ""
-    ax.set_title(f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}", 
-                 fontsize=16, fontweight='bold', pad=20)
-    ax.axis('off')
-    
     num_nodes = G.number_of_nodes()
     num_edges = G.number_of_edges()
-    ax.text(0.5, -0.02, f"Nodes: {num_nodes}  |  Edges: {num_edges}", 
-            transform=ax.transAxes, fontsize=12,
-            verticalalignment='top', horizontalalignment='center',
-            color='#475569')
+    title_text = f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}\nNodes: {num_nodes}  |  Edges: {num_edges}"
+    ax.set_title(title_text, fontsize=16, fontweight='bold', pad=20)
+    ax.axis('off')
+    
+    if include_legend:
+        legend_handles = []
+        for node_type, color in sorted(legend_entries.items()):
+            legend_handles.append(plt.scatter([], [], c=color, s=100, label=node_type, edgecolors='white'))
+        for edge_type, color in sorted(edge_legend_entries.items()):
+            legend_handles.append(plt.Line2D([0], [0], color=color, linewidth=2, label=f"Edge: {edge_type}"))
+        if legend_handles:
+            ax.legend(handles=legend_handles, loc='upper left', 
+                     bbox_to_anchor=(0.0, 0.98), framealpha=0.5, fontsize=10, prop={'size': 10})
     
     ax.text(0.98, 0.02, f"Layout: {layout_algorithm}", 
             transform=ax.transAxes, fontsize=12,
@@ -673,13 +736,6 @@ def render_base_network(sector: str, year_start: int, year_end: int, color_by: s
                 facecolor='white', edgecolor='none')
     plt.close(fig)
     buffer.seek(0)
-    
-    network_metrics = compute_network_metrics(G)
-    try:
-        closeness_cent = nx.closeness_centrality(G)
-    except:
-        closeness_cent = {n: 0 for n in G.nodes()}
-    sorted_closeness = sorted(closeness_cent.items(), key=lambda x: x[1], reverse=True)[:15]
     
     node_type_counts = {}
     for n in G.nodes():
@@ -701,7 +757,7 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
     import matplotlib.image as mpimg
     
     base_png, network_metrics, sorted_closeness, node_type_counts, edge_type_counts = render_base_network(
-        sector, year_start, year_end, color_by, grey_international, edge_types, include_legend=False
+        sector, year_start, year_end, color_by, grey_international, edge_types, include_legend=False, include_rank_labels=True
     )
     
     if base_png is None:
@@ -751,9 +807,9 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
     info_ax.set_xlim(0, 1)
     info_ax.set_ylim(0, 1)
     
-    info_ax.text(0.02, 0.92, 'Top 15 Organizations by Closeness Centrality', 
+    info_ax.text(0.02, 0.95, 'Top 15 Organizations by Closeness Centrality', 
                 transform=info_ax.transAxes, fontsize=11, fontweight='bold', color='#1e293b')
-    info_ax.plot([0.02, 0.48], [0.85, 0.85], color='#94a3b8', linewidth=1, transform=info_ax.transAxes)
+    info_ax.plot([0.02, 0.48], [0.88, 0.88], color='#94a3b8', linewidth=1, transform=info_ax.transAxes)
     
     for i, (node, score) in enumerate(sorted_closeness[:8]):
         y_pos = 0.78 - (i * 0.095)
@@ -765,9 +821,9 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
         info_ax.text(0.26, y_pos, f"{i+9}. {node[:30]}{'...' if len(node) > 30 else ''}", 
                     transform=info_ax.transAxes, fontsize=9, color='#334155')
     
-    info_ax.text(0.52, 0.92, 'Type Legend', 
+    info_ax.text(0.52, 0.95, 'Type Legend', 
                 transform=info_ax.transAxes, fontsize=11, fontweight='bold', color='#1e293b')
-    info_ax.plot([0.52, 0.98], [0.85, 0.85], color='#94a3b8', linewidth=1, transform=info_ax.transAxes)
+    info_ax.plot([0.52, 0.98], [0.88, 0.88], color='#94a3b8', linewidth=1, transform=info_ax.transAxes)
     
     info_ax.text(0.52, 0.75, 'Organizations:', 
                 transform=info_ax.transAxes, fontsize=9, fontweight='bold', color='#475569')
