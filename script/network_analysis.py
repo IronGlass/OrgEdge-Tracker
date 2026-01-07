@@ -521,7 +521,7 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     
     if legend_handles:
         fig.legend(handles=legend_handles, loc='upper left', 
-                   bbox_to_anchor=(0.01, 0.92), bbox_transform=fig.transFigure,
+                   bbox_to_anchor=(0.01, 0.965), bbox_transform=fig.transFigure,
                    framealpha=0.5, fontsize=10, prop={'size': 10})
     
     buffer = BytesIO()
