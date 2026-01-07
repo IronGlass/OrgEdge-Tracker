@@ -34,6 +34,9 @@ import {
   Image as ImageIcon,
   Filter,
   RefreshCw,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
@@ -72,6 +75,9 @@ const edgeSourceOptions = [
 ];
 
 const STORAGE_KEY = "networkAnalysisCache";
+
+type SortColumn = "degreeCentrality" | "closenessCentrality" | "betweennessCentrality" | "community" | null;
+type SortDirection = "asc" | "desc";
 
 interface CachedAnalysis {
   metrics: NetworkMetrics | null;
@@ -121,6 +127,39 @@ export default function Networks() {
   const [isRegeneratingGraph, setIsRegeneratingGraph] = React.useState(false);
   const [metrics, setMetrics] = React.useState<NetworkMetrics | null>(cached?.metrics || null);
   const [graphImage, setGraphImage] = React.useState<string | null>(cached?.graphImage || null);
+  const [sortColumn, setSortColumn] = React.useState<SortColumn>(null);
+  const [sortDirection, setSortDirection] = React.useState<SortDirection>("desc");
+
+  const sortedNodeMetrics = React.useMemo(() => {
+    if (!metrics?.nodeLevel || !sortColumn) return metrics?.nodeLevel || [];
+    
+    return [...metrics.nodeLevel].sort((a, b) => {
+      const aVal = a[sortColumn];
+      const bVal = b[sortColumn];
+      if (sortDirection === "asc") {
+        return aVal - bVal;
+      }
+      return bVal - aVal;
+    });
+  }, [metrics?.nodeLevel, sortColumn, sortDirection]);
+
+  const handleSort = (column: SortColumn) => {
+    if (sortColumn === column) {
+      setSortDirection(prev => prev === "asc" ? "desc" : "asc");
+    } else {
+      setSortColumn(column);
+      setSortDirection("desc");
+    }
+  };
+
+  const SortIcon = ({ column }: { column: SortColumn }) => {
+    if (sortColumn !== column) {
+      return <ArrowUpDown className="ml-1 h-3 w-3 inline opacity-50" />;
+    }
+    return sortDirection === "asc" 
+      ? <ArrowUp className="ml-1 h-3 w-3 inline" />
+      : <ArrowDown className="ml-1 h-3 w-3 inline" />;
+  };
 
   const toggleEdgeSource = (value: string) => {
     setSelectedEdgeSources(prev => 
@@ -606,10 +645,34 @@ export default function Networks() {
                       <TableHeader>
                         <TableRow>
                           <TableHead>Organization</TableHead>
-                          <TableHead className="text-right">Degree Centrality</TableHead>
-                          <TableHead className="text-right">Closeness Centrality</TableHead>
-                          <TableHead className="text-right">Betweenness Centrality</TableHead>
-                          <TableHead className="text-right">Community</TableHead>
+                          <TableHead 
+                            className="text-right cursor-pointer hover:bg-muted/50 select-none"
+                            onClick={() => handleSort("degreeCentrality")}
+                            data-testid="sort-degree"
+                          >
+                            Degree Centrality <SortIcon column="degreeCentrality" />
+                          </TableHead>
+                          <TableHead 
+                            className="text-right cursor-pointer hover:bg-muted/50 select-none"
+                            onClick={() => handleSort("closenessCentrality")}
+                            data-testid="sort-closeness"
+                          >
+                            Closeness Centrality <SortIcon column="closenessCentrality" />
+                          </TableHead>
+                          <TableHead 
+                            className="text-right cursor-pointer hover:bg-muted/50 select-none"
+                            onClick={() => handleSort("betweennessCentrality")}
+                            data-testid="sort-betweenness"
+                          >
+                            Betweenness Centrality <SortIcon column="betweennessCentrality" />
+                          </TableHead>
+                          <TableHead 
+                            className="text-right cursor-pointer hover:bg-muted/50 select-none"
+                            onClick={() => handleSort("community")}
+                            data-testid="sort-community"
+                          >
+                            Community <SortIcon column="community" />
+                          </TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -619,14 +682,14 @@ export default function Networks() {
                               Run an analysis to see node-level metrics
                             </TableCell>
                           </TableRow>
-                        ) : metrics.nodeLevel.length === 0 ? (
+                        ) : sortedNodeMetrics.length === 0 ? (
                           <TableRow>
                             <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
                               No nodes found for the selected criteria
                             </TableCell>
                           </TableRow>
                         ) : (
-                          metrics.nodeLevel.map((node, idx) => (
+                          sortedNodeMetrics.map((node, idx) => (
                             <TableRow key={idx} data-testid={`row-node-${idx}`}>
                               <TableCell className="font-medium">{node.node}</TableCell>
                               <TableCell className="text-right">{node.degreeCentrality.toFixed(4)}</TableCell>
