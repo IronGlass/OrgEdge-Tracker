@@ -220,8 +220,9 @@ def get_node_attributes():
 def build_graph(relationships: list) -> nx.Graph:
     """Build a NetworkX graph from relationships.
     
-    If multiple edges exist between the same node pair (regardless of type),
+    If multiple DIFFERENT types of edges exist between the same node pair,
     they are consolidated into a single edge with type 'Multiple'.
+    Multiple edges of the same type are kept as that single type.
     """
     G = nx.Graph()
     node_attributes = get_node_attributes()
@@ -235,12 +236,11 @@ def build_graph(relationships: list) -> nx.Graph:
         rel_type = rel["type"]
         
         if edge_key not in edge_info_map:
-            edge_info_map[edge_key] = {"count": 0, "types": set()}
-        edge_info_map[edge_key]["count"] += 1
+            edge_info_map[edge_key] = {"types": set()}
         edge_info_map[edge_key]["types"].add(rel_type)
     
     for (source, target), info in edge_info_map.items():
-        if info["count"] > 1:
+        if len(info["types"]) > 1:
             edge_type = "Multiple"
         else:
             edge_type = list(info["types"])[0]
@@ -384,7 +384,7 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     
     # Use graphviz sfdp layout algorithm (good for large networks)
     layout_algorithm = "sfdp (Graphviz)"
-    pos = pygraphviz_layout(G, prog='sfdp', args=' -GK=7')
+    pos = pygraphviz_layout(G, prog='sfdp', args=' -GK=2')
     
     node_colors = []
     legend_entries = {}
@@ -472,7 +472,7 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
             other_edges.append((u, v))
             other_colors.append(color)
     
-    # Draw conference edges first (bottom layer) with current opacity
+    # Draw conference edges first (bottom layer)
     if conference_edges:
         nx.draw_networkx_edges(G, pos, ax=ax, edgelist=conference_edges, 
                                edge_color=conference_colors, width=1.5, alpha=0.8)
