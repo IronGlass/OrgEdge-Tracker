@@ -362,7 +362,7 @@ def analyze_network(sector: str, year_start: int, year_end: int, edge_types: lis
 
 def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "type", grey_international: bool = False, edge_types: list = None) -> bytes:
     """Render network graph as PNG image with colored nodes."""
-    plt.rcParams['font.family'] = 'Calibri'
+    plt.rcParams['font.family'] = 'sans-serif'
     plt.rcParams['font.size'] = 12
     
     relationships = fetch_relationships(sector, year_start, year_end, edge_types)
@@ -371,7 +371,7 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     if G.number_of_nodes() == 0:
         fig, ax = plt.subplots(figsize=(10, 8))
         ax.text(0.5, 0.5, "No data available for selected filters", 
-                ha='center', va='center', fontsize=14, fontfamily='Calibri', color='gray')
+                ha='center', va='center', fontsize=14, color='gray')
         ax.set_xlim(0, 1)
         ax.set_ylim(0, 1)
         ax.axis('off')
@@ -503,17 +503,17 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     
     if legend_handles:
         ax.legend(handles=legend_handles, loc='upper left', framealpha=0.9, fontsize=12,
-                 prop={'family': 'Calibri', 'size': 12})
+                 prop={'size': 12})
     
     sector_title = sector.replace("-", " ").title()
     intl_suffix = " (International: Grey)" if grey_international else ""
     ax.set_title(f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}", 
-                 fontsize=16, fontweight='bold', fontfamily='Calibri', pad=20)
+                 fontsize=16, fontweight='bold', pad=20)
     ax.axis('off')
     
     # Add algorithm label in bottom-right corner
     ax.text(0.98, 0.02, f"Layout: {layout_algorithm}", 
-            transform=ax.transAxes, fontsize=12, fontfamily='Calibri',
+            transform=ax.transAxes, fontsize=12,
             verticalalignment='bottom', horizontalalignment='right',
             color='gray', style='italic',
             bbox=dict(boxstyle='round,pad=0.3', facecolor='white', alpha=0.7, edgecolor='none'))
@@ -529,7 +529,7 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
 
 def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by: str = "type", grey_international: bool = False, edge_types: list = None) -> bytes:
     """Render network graph as PNG image with top 20 closeness centrality, network metrics, and node counts."""
-    plt.rcParams['font.family'] = 'Calibri'
+    plt.rcParams['font.family'] = 'sans-serif'
     plt.rcParams['font.size'] = 12
     
     relationships = fetch_relationships(sector, year_start, year_end, edge_types)
@@ -538,7 +538,7 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
     if G.number_of_nodes() == 0:
         fig, ax = plt.subplots(figsize=(10, 8))
         ax.text(0.5, 0.5, "No data available for selected filters", 
-                ha='center', va='center', fontsize=14, fontfamily='Calibri', color='gray')
+                ha='center', va='center', fontsize=14, color='gray')
         ax.set_xlim(0, 1)
         ax.set_ylim(0, 1)
         ax.axis('off')
@@ -674,7 +674,7 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
     for node, rank in top20_nodes.items():
         if node in pos:
             x, y = pos[node]
-            ax.annotate(str(rank), (x, y), fontsize=12, fontweight='bold', fontfamily='Calibri',
+            ax.annotate(str(rank), (x, y), fontsize=12, fontweight='bold',
                        ha='center', va='center', color='white',
                        bbox=dict(boxstyle='circle,pad=0.25', facecolor='#1e40af', edgecolor='white', linewidth=1))
     
@@ -693,7 +693,7 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
     
     if legend_handles:
         ax.legend(handles=legend_handles, loc='upper left', framealpha=0.9, fontsize=12,
-                 prop={'family': 'Calibri', 'size': 12})
+                 prop={'size': 12})
     
     sector_title = sector.replace("-", " ").title()
     intl_suffix = " (International: Grey)" if grey_international else ""
@@ -702,12 +702,12 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
     title_text = f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}"
     size_text = f"Nodes: {network_metrics['numNodes']}  |  Edges: {network_metrics['numEdges']}"
     ax.set_title(f"{title_text}\n{size_text}", 
-                 fontsize=16, fontweight='bold', fontfamily='Calibri', pad=20)
+                 fontsize=16, fontweight='bold', pad=20)
     ax.axis('off')
     
     # Add algorithm label
     ax.text(0.98, 0.02, f"Layout: {layout_algorithm}", 
-            transform=ax.transAxes, fontsize=12, fontfamily='Calibri',
+            transform=ax.transAxes, fontsize=12,
             verticalalignment='bottom', horizontalalignment='right',
             color='gray', style='italic',
             bbox=dict(boxstyle='round,pad=0.3', facecolor='white', alpha=0.7, edgecolor='none'))
@@ -721,7 +721,7 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
     # Left section: Top 20 Closeness Centrality
     info_ax.text(0.02, 0.92, 'Top 20 Organizations by Closeness Centrality', 
                 transform=info_ax.transAxes, fontsize=14, fontweight='bold', 
-                fontfamily='Calibri', color='#1e293b')
+                , color='#1e293b')
     # Thin underline
     info_ax.axhline(y=0.85, xmin=0.02, xmax=0.52, color='#94a3b8', linewidth=0.8, transform=info_ax.transAxes)
     
@@ -729,31 +729,31 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
     for i, (node, score) in enumerate(sorted_closeness[:10]):
         y_pos = 0.78 - (i * 0.075)
         info_ax.text(0.02, y_pos, f"{i+1}. {node[:35]}{'...' if len(node) > 35 else ''}", 
-                    transform=info_ax.transAxes, fontsize=12, fontfamily='Calibri', color='#334155')
+                    transform=info_ax.transAxes, fontsize=12, color='#334155')
     
     # Next 10 (right of first column)
     for i, (node, score) in enumerate(sorted_closeness[10:20]):
         y_pos = 0.78 - (i * 0.075)
         info_ax.text(0.28, y_pos, f"{i+11}. {node[:35]}{'...' if len(node) > 35 else ''}", 
-                    transform=info_ax.transAxes, fontsize=12, fontfamily='Calibri', color='#334155')
+                    transform=info_ax.transAxes, fontsize=12, color='#334155')
     
     # Right section: Network Metrics
     info_ax.text(0.58, 0.92, 'Network Metrics', 
                 transform=info_ax.transAxes, fontsize=14, fontweight='bold', 
-                fontfamily='Calibri', color='#1e293b')
+                , color='#1e293b')
     # Thin underline
     info_ax.axhline(y=0.85, xmin=0.58, xmax=0.98, color='#94a3b8', linewidth=0.8, transform=info_ax.transAxes)
     
     info_ax.text(0.58, 0.72, f"Density: {network_metrics['density']:.4f}", 
-                transform=info_ax.transAxes, fontsize=12, fontfamily='Calibri', color='#334155')
+                transform=info_ax.transAxes, fontsize=12, color='#334155')
     info_ax.text(0.58, 0.58, f"Centralization: {network_metrics['centralization']:.4f}", 
-                transform=info_ax.transAxes, fontsize=12, fontfamily='Calibri', color='#334155')
+                transform=info_ax.transAxes, fontsize=12, color='#334155')
     info_ax.text(0.58, 0.44, f"Modularity: {network_metrics['modularity']:.4f}", 
-                transform=info_ax.transAxes, fontsize=12, fontfamily='Calibri', color='#334155')
+                transform=info_ax.transAxes, fontsize=12, color='#334155')
     info_ax.text(0.58, 0.30, f"Communities: {network_metrics['numCommunities']}", 
-                transform=info_ax.transAxes, fontsize=12, fontfamily='Calibri', color='#334155')
+                transform=info_ax.transAxes, fontsize=12, color='#334155')
     info_ax.text(0.58, 0.16, f"Components: {network_metrics['numComponents']}", 
-                transform=info_ax.transAxes, fontsize=12, fontfamily='Calibri', color='#334155')
+                transform=info_ax.transAxes, fontsize=12, color='#334155')
     
     buffer = BytesIO()
     fig.savefig(buffer, format='png', dpi=150, bbox_inches='tight', 
