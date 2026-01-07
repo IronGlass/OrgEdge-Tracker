@@ -563,10 +563,11 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
     top15_nodes = {node: rank+1 for rank, (node, _) in enumerate(sorted_closeness)}
     
     # Create figure with more height for info section at bottom
-    fig = plt.figure(figsize=(16, 14))
+    # Increase height to 18 so graph area stays same size as V1
+    fig = plt.figure(figsize=(16, 18))
     
-    # Graph takes upper portion (more space now that network size is at top)
-    ax = fig.add_axes([0.02, 0.20, 0.96, 0.72])
+    # Graph takes upper portion - adjust to maintain same graph size as V1
+    ax = fig.add_axes([0.02, 0.18, 0.96, 0.74])
     
     # Use graphviz sfdp layout algorithm
     layout_algorithm = "sfdp (Graphviz)"
@@ -723,14 +724,14 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
             ax.annotate(str(rank), 
                        xy=(lpos['node_x'], lpos['node_y']), 
                        xytext=(lpos['x'], lpos['y']),
-                       fontsize=16, fontweight='bold', ha='center', va='center', color='black',
+                       fontsize=12, fontweight='bold', ha='center', va='center', color='black',
                        bbox=dict(boxstyle='circle,pad=0.3', facecolor='white', edgecolor='black', linewidth=1.5),
                        arrowprops=dict(arrowstyle='-', color='black', linewidth=1, shrinkA=0, shrinkB=5))
         else:
             # Draw directly on node without arrow
             ax.annotate(str(rank), 
                        xy=(lpos['node_x'], lpos['node_y']), 
-                       fontsize=16, fontweight='bold', ha='center', va='center', color='black',
+                       fontsize=12, fontweight='bold', ha='center', va='center', color='black',
                        bbox=dict(boxstyle='circle,pad=0.3', facecolor='white', edgecolor='black', linewidth=1.5))
     
     # No legend in enhanced graph - colors shown in type counts section at bottom
@@ -745,24 +746,22 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
                  fontsize=20, fontweight='bold', pad=20)
     ax.axis('off')
     
-    # Add network metrics in top right corner with title
-    metrics_title = "Network Metrics"
-    metrics_text = (f"{metrics_title}\n"
-                   f"─────────────────\n"
+    # Add network metrics as floating text on right middle of graph
+    metrics_text = ("Network Metrics\n"
+                   "─────────────────\n"
                    f"Density: {network_metrics['density']:.4f}\n"
                    f"Centralization: {network_metrics['centralization']:.4f}\n"
                    f"Modularity: {network_metrics['modularity']:.4f}\n"
                    f"Communities: {network_metrics['numCommunities']}\n"
                    f"Components: {network_metrics['numComponents']}")
-    ax.text(0.98, 0.98, metrics_text, 
-            transform=ax.transAxes, fontsize=16,
-            verticalalignment='top', horizontalalignment='right',
-            color='#1e293b', fontweight='normal',
-            bbox=dict(boxstyle='round,pad=0.6', facecolor='white', alpha=0.92, edgecolor='#3b82f6', linewidth=2))
+    ax.text(0.98, 0.50, metrics_text, 
+            transform=ax.transAxes, fontsize=14,
+            verticalalignment='center', horizontalalignment='right',
+            color='#1e293b', fontweight='normal')
     
     # Add algorithm label
     ax.text(0.98, 0.02, f"Layout: {layout_algorithm}", 
-            transform=ax.transAxes, fontsize=16,
+            transform=ax.transAxes, fontsize=12,
             verticalalignment='bottom', horizontalalignment='right',
             color='gray', style='italic',
             bbox=dict(boxstyle='round,pad=0.3', facecolor='white', alpha=0.7, edgecolor='none'))
@@ -779,57 +778,56 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
         edge_type_counts[etype] = edge_type_counts.get(etype, 0) + 1
     
     # Bottom info section with two columns: Top 15 list and Type Counts with colors
-    # Increase height to fit all items
-    info_ax = fig.add_axes([0.02, 0.02, 0.96, 0.16])
+    info_ax = fig.add_axes([0.02, 0.02, 0.96, 0.14])
     info_ax.axis('off')
     info_ax.set_xlim(0, 1)
     info_ax.set_ylim(0, 1)
     
     # Left section: Top 15 Closeness Centrality (0.02 to 0.50)
-    info_ax.text(0.02, 0.94, 'Top 15 by Closeness Centrality', 
-                transform=info_ax.transAxes, fontsize=16, fontweight='bold', color='#1e293b')
-    info_ax.plot([0.02, 0.50], [0.88, 0.88], color='#94a3b8', linewidth=1, transform=info_ax.transAxes)
+    info_ax.text(0.02, 0.95, 'Top 15 by Closeness Centrality', 
+                transform=info_ax.transAxes, fontsize=14, fontweight='bold', color='#1e293b')
+    info_ax.plot([0.02, 0.48], [0.90, 0.90], color='#94a3b8', linewidth=1, transform=info_ax.transAxes)
     
-    # First 8 (left column) - tighter spacing
+    # First 8 (left column)
     for i, (node, score) in enumerate(sorted_closeness[:8]):
-        y_pos = 0.82 - (i * 0.10)
-        info_ax.text(0.02, y_pos, f"{i+1}. {node[:22]}{'...' if len(node) > 22 else ''}", 
-                    transform=info_ax.transAxes, fontsize=16, color='#334155')
+        y_pos = 0.84 - (i * 0.105)
+        info_ax.text(0.02, y_pos, f"{i+1}. {node[:26]}{'...' if len(node) > 26 else ''}", 
+                    transform=info_ax.transAxes, fontsize=14, color='#334155')
     
     # Next 7 (right of first column)
     for i, (node, score) in enumerate(sorted_closeness[8:15]):
-        y_pos = 0.82 - (i * 0.10)
-        info_ax.text(0.27, y_pos, f"{i+9}. {node[:22]}{'...' if len(node) > 22 else ''}", 
-                    transform=info_ax.transAxes, fontsize=16, color='#334155')
+        y_pos = 0.84 - (i * 0.105)
+        info_ax.text(0.26, y_pos, f"{i+9}. {node[:26]}{'...' if len(node) > 26 else ''}", 
+                    transform=info_ax.transAxes, fontsize=14, color='#334155')
     
     # Right section: Type Counts with color swatches (0.52 to 0.98)
-    info_ax.text(0.52, 0.94, 'Type Legend', 
-                transform=info_ax.transAxes, fontsize=16, fontweight='bold', color='#1e293b')
-    info_ax.plot([0.52, 0.98], [0.88, 0.88], color='#94a3b8', linewidth=1, transform=info_ax.transAxes)
+    info_ax.text(0.52, 0.95, 'Type Legend', 
+                transform=info_ax.transAxes, fontsize=14, fontweight='bold', color='#1e293b')
+    info_ax.plot([0.52, 0.98], [0.90, 0.90], color='#94a3b8', linewidth=1, transform=info_ax.transAxes)
     
     # Organization types with color circles (left column) - show ALL
-    info_ax.text(0.52, 0.78, 'Organizations:', 
-                transform=info_ax.transAxes, fontsize=16, fontweight='bold', color='#475569')
-    y_offset = 0.66
+    info_ax.text(0.52, 0.80, 'Organizations:', 
+                transform=info_ax.transAxes, fontsize=14, fontweight='bold', color='#475569')
+    y_offset = 0.68
     for ntype, count in sorted(node_type_counts.items(), key=lambda x: -x[1]):
         color = type_colors.get(ntype, type_colors["Unknown"])
         # Draw color circle
-        info_ax.plot(0.52, y_offset, 'o', color=color, markersize=10, transform=info_ax.transAxes)
-        info_ax.text(0.545, y_offset, f"{ntype}: {count}", 
-                    transform=info_ax.transAxes, fontsize=16, color='#334155', va='center')
-        y_offset -= 0.12
+        info_ax.plot(0.52, y_offset, 'o', color=color, markersize=8, transform=info_ax.transAxes)
+        info_ax.text(0.54, y_offset, f"{ntype}: {count}", 
+                    transform=info_ax.transAxes, fontsize=14, color='#334155', va='center')
+        y_offset -= 0.13
     
     # Edge types with color lines (right column) - show ALL
-    info_ax.text(0.75, 0.78, 'Relationships:', 
-                transform=info_ax.transAxes, fontsize=16, fontweight='bold', color='#475569')
-    y_offset = 0.66
+    info_ax.text(0.75, 0.80, 'Relationships:', 
+                transform=info_ax.transAxes, fontsize=14, fontweight='bold', color='#475569')
+    y_offset = 0.68
     for etype, count in sorted(edge_type_counts.items(), key=lambda x: -x[1]):
         color = edge_type_colors.get(etype, "#CBD5E1")
         # Draw color line
-        info_ax.plot([0.75, 0.785], [y_offset, y_offset], color=color, linewidth=4, transform=info_ax.transAxes)
-        info_ax.text(0.795, y_offset, f"{etype}: {count}", 
-                    transform=info_ax.transAxes, fontsize=16, color='#334155', va='center')
-        y_offset -= 0.12
+        info_ax.plot([0.75, 0.78], [y_offset, y_offset], color=color, linewidth=3, transform=info_ax.transAxes)
+        info_ax.text(0.79, y_offset, f"{etype}: {count}", 
+                    transform=info_ax.transAxes, fontsize=14, color='#334155', va='center')
+        y_offset -= 0.13
     
     buffer = BytesIO()
     fig.savefig(buffer, format='png', dpi=150, bbox_inches='tight', 
