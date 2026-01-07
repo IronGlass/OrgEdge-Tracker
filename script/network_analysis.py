@@ -384,7 +384,7 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     
     # Use graphviz sfdp layout algorithm (good for large networks)
     layout_algorithm = "sfdp (Graphviz)"
-    pos = pygraphviz_layout(G, prog='sfdp', args='-Gstart=1 -GK=5')
+    pos = pygraphviz_layout(G, prog='sfdp', args=' -GK=7')
     
     node_colors = []
     legend_entries = {}
@@ -452,7 +452,7 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     else:
         node_colors = ["#3B82F6"] * G.number_of_nodes()
     
-    # Separate edges by type for layered drawing (Conference on bottom, others on top)
+    # Separate edges into conference (bottom layer) and other (top layer)
     conference_edges = []
     conference_colors = []
     other_edges = []
@@ -472,15 +472,15 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
             other_edges.append((u, v))
             other_colors.append(color)
     
-    # Draw Conference edges first (bottom layer)
+    # Draw conference edges first (bottom layer) with current opacity
     if conference_edges:
         nx.draw_networkx_edges(G, pos, ax=ax, edgelist=conference_edges, 
                                edge_color=conference_colors, width=1.5, alpha=0.8)
     
-    # Draw other edges on top (including Multiple, Membership, Article, Grant)
+    # Draw non-conference edges second (top layer) with full opacity
     if other_edges:
         nx.draw_networkx_edges(G, pos, ax=ax, edgelist=other_edges, 
-                               edge_color=other_colors, width=1.5, alpha=0.8)
+                               edge_color=other_colors, width=1.5, alpha=1.0)
     
     nx.draw_networkx_nodes(G, pos, ax=ax, node_color=node_colors, node_size=200, 
                            edgecolors='white', linewidths=1)
