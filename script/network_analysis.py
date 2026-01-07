@@ -503,8 +503,8 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
                           for label, color in edge_legend_entries.items()])
     
     if legend_handles:
-        ax.legend(handles=legend_handles, loc='upper left', framealpha=0.9, fontsize=12,
-                 prop={'size': 12})
+        ax.legend(handles=legend_handles, loc='upper left', bbox_to_anchor=(1.02, 1), 
+                 framealpha=0.9, fontsize=10, prop={'size': 10}, borderaxespad=0)
     
     sector_title = sector.replace("-", " ").title()
     intl_suffix = " (International: Grey)" if grey_international else ""
@@ -519,7 +519,7 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
             color='gray', style='italic',
             bbox=dict(boxstyle='round,pad=0.3', facecolor='white', alpha=0.7, edgecolor='none'))
     
-    plt.tight_layout()
+    plt.tight_layout(rect=[0, 0, 0.85, 1])
     
     buffer = BytesIO()
     fig.savefig(buffer, format='png', dpi=150, bbox_inches='tight', 
@@ -671,92 +671,61 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
     nx.draw_networkx_nodes(G, pos, ax=ax, node_color=node_colors, node_size=200, 
                            edgecolors='white', linewidths=1)
     
-    # Add number labels for top 20 closeness centrality nodes with annotation lines
-    # Position labels toward the nearest graph edge to avoid overlap
+    # Add number labels for top 20 closeness centrality nodes
+    # Place labels on nodes by default, only offset overlapping ones
     xlim = ax.get_xlim()
     ylim = ax.get_ylim()
-    x_min, x_max = xlim
-    y_min, y_max = ylim
-    x_range = x_max - x_min
-    y_range = y_max - y_min
+    x_range = xlim[1] - xlim[0]
+    y_range = ylim[1] - ylim[0]
     
-    # Calculate margin from edge for label placement
-    margin_x = x_range * 0.08
-    margin_y = y_range * 0.08
-    
-    # First pass: assign each node to an edge
-    edge_assignments = {'left': [], 'right': [], 'top': [], 'bottom': []}
+    # Calculate label positions - start on-node, detect and resolve overlaps
+    label_positions = {}
+    label_radius = x_range * 0.025  # Approximate label radius in data coords
     
     for node, rank in top20_nodes.items():
         if node in pos:
             x, y = pos[node]
+            label_positions[rank] = {'x': x, 'y': y, 'node_x': x, 'node_y': y, 'offset': False}
+    
+    # Check for overlaps and offset conflicting labels
+    ranks = sorted(label_positions.keys())
+    for i, rank1 in enumerate(ranks):
+        for rank2 in ranks[i+1:]:
+            pos1 = label_positions[rank1]
+            pos2 = label_positions[rank2]
+            dx = pos1['x'] - pos2['x']
+            dy = pos1['y'] - pos2['y']
+            dist = math.sqrt(dx*dx + dy*dy)
             
-            # Calculate distance to each edge
-            dist_left = x - x_min
-            dist_right = x_max - x
-            dist_bottom = y - y_min
-            dist_top = y_max - y
-            
-            # Find nearest edge
-            min_dist = min(dist_left, dist_right, dist_bottom, dist_top)
-            
-            if min_dist == dist_left:
-                edge_assignments['left'].append((node, rank, x, y))
-            elif min_dist == dist_right:
-                edge_assignments['right'].append((node, rank, x, y))
-            elif min_dist == dist_top:
-                edge_assignments['top'].append((node, rank, x, y))
-            else:
-                edge_assignments['bottom'].append((node, rank, x, y))
+            # If labels overlap, offset the lower-priority one
+            if dist < label_radius * 3:
+                # Offset in direction away from higher priority node
+                if dist > 0:
+                    offset_x = (dx / dist) * label_radius * 4
+                    offset_y = (dy / dist) * label_radius * 4
+                else:
+                    offset_x = label_radius * 4
+                    offset_y = 0
+                label_positions[rank2]['x'] += offset_x
+                label_positions[rank2]['y'] += offset_y
+                label_positions[rank2]['offset'] = True
     
-    # Second pass: sort and distribute labels evenly along each edge
-    # Left edge: sort by y, distribute vertically
-    left_nodes = sorted(edge_assignments['left'], key=lambda n: n[3])  # sort by y
-    if left_nodes:
-        spacing = (y_range - 2*margin_y) / max(len(left_nodes), 1)
-        for i, (node, rank, x, y) in enumerate(left_nodes):
-            label_x = x_min + margin_x
-            label_y = y_min + margin_y + (i + 0.5) * spacing
-            ax.annotate(str(rank), xy=(x, y), xytext=(label_x, label_y),
-                       fontsize=12, fontweight='bold', ha='center', va='center', color='white',
-                       bbox=dict(boxstyle='circle,pad=0.35', facecolor='#2563eb', edgecolor='white', linewidth=2),
-                       arrowprops=dict(arrowstyle='-', color='#1d4ed8', linewidth=2, shrinkA=0, shrinkB=5))
-    
-    # Right edge: sort by y, distribute vertically
-    right_nodes = sorted(edge_assignments['right'], key=lambda n: n[3])  # sort by y
-    if right_nodes:
-        spacing = (y_range - 2*margin_y) / max(len(right_nodes), 1)
-        for i, (node, rank, x, y) in enumerate(right_nodes):
-            label_x = x_max - margin_x
-            label_y = y_min + margin_y + (i + 0.5) * spacing
-            ax.annotate(str(rank), xy=(x, y), xytext=(label_x, label_y),
-                       fontsize=12, fontweight='bold', ha='center', va='center', color='white',
-                       bbox=dict(boxstyle='circle,pad=0.35', facecolor='#2563eb', edgecolor='white', linewidth=2),
-                       arrowprops=dict(arrowstyle='-', color='#1d4ed8', linewidth=2, shrinkA=0, shrinkB=5))
-    
-    # Top edge: sort by x, distribute horizontally
-    top_nodes = sorted(edge_assignments['top'], key=lambda n: n[2])  # sort by x
-    if top_nodes:
-        spacing = (x_range - 2*margin_x) / max(len(top_nodes), 1)
-        for i, (node, rank, x, y) in enumerate(top_nodes):
-            label_x = x_min + margin_x + (i + 0.5) * spacing
-            label_y = y_max - margin_y
-            ax.annotate(str(rank), xy=(x, y), xytext=(label_x, label_y),
-                       fontsize=12, fontweight='bold', ha='center', va='center', color='white',
-                       bbox=dict(boxstyle='circle,pad=0.35', facecolor='#2563eb', edgecolor='white', linewidth=2),
-                       arrowprops=dict(arrowstyle='-', color='#1d4ed8', linewidth=2, shrinkA=0, shrinkB=5))
-    
-    # Bottom edge: sort by x, distribute horizontally
-    bottom_nodes = sorted(edge_assignments['bottom'], key=lambda n: n[2])  # sort by x
-    if bottom_nodes:
-        spacing = (x_range - 2*margin_x) / max(len(bottom_nodes), 1)
-        for i, (node, rank, x, y) in enumerate(bottom_nodes):
-            label_x = x_min + margin_x + (i + 0.5) * spacing
-            label_y = y_min + margin_y
-            ax.annotate(str(rank), xy=(x, y), xytext=(label_x, label_y),
-                       fontsize=12, fontweight='bold', ha='center', va='center', color='white',
-                       bbox=dict(boxstyle='circle,pad=0.35', facecolor='#2563eb', edgecolor='white', linewidth=2),
-                       arrowprops=dict(arrowstyle='-', color='#1d4ed8', linewidth=2, shrinkA=0, shrinkB=5))
+    # Draw labels - white circles with black outline and black text
+    for rank, lpos in label_positions.items():
+        if lpos['offset']:
+            # Draw with arrow if offset
+            ax.annotate(str(rank), 
+                       xy=(lpos['node_x'], lpos['node_y']), 
+                       xytext=(lpos['x'], lpos['y']),
+                       fontsize=11, fontweight='bold', ha='center', va='center', color='black',
+                       bbox=dict(boxstyle='circle,pad=0.3', facecolor='white', edgecolor='black', linewidth=1.5),
+                       arrowprops=dict(arrowstyle='-', color='black', linewidth=1, shrinkA=0, shrinkB=5))
+        else:
+            # Draw directly on node without arrow
+            ax.annotate(str(rank), 
+                       xy=(lpos['node_x'], lpos['node_y']), 
+                       fontsize=11, fontweight='bold', ha='center', va='center', color='black',
+                       bbox=dict(boxstyle='circle,pad=0.3', facecolor='white', edgecolor='black', linewidth=1.5))
     
     legend_handles = []
     
@@ -772,8 +741,8 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
                           for label, color in edge_legend_entries.items()])
     
     if legend_handles:
-        ax.legend(handles=legend_handles, loc='upper left', framealpha=0.9, fontsize=12,
-                 prop={'size': 12})
+        ax.legend(handles=legend_handles, loc='upper left', bbox_to_anchor=(1.02, 1),
+                 framealpha=0.9, fontsize=10, prop={'size': 10}, borderaxespad=0)
     
     sector_title = sector.replace("-", " ").title()
     intl_suffix = " (International: Grey)" if grey_international else ""
@@ -792,46 +761,82 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
             color='gray', style='italic',
             bbox=dict(boxstyle='round,pad=0.3', facecolor='white', alpha=0.7, edgecolor='none'))
     
-    # Bottom info section (smaller now that network size is at top)
+    # Count organization types and edge types for display
+    node_type_counts = {}
+    for n in G.nodes():
+        ntype = G.nodes[n].get("type", "Unknown")
+        node_type_counts[ntype] = node_type_counts.get(ntype, 0) + 1
+    
+    edge_type_counts = {}
+    for u, v, data in G.edges(data=True):
+        etype = data.get("type", "Unknown")
+        edge_type_counts[etype] = edge_type_counts.get(etype, 0) + 1
+    
+    # Bottom info section with three columns
     info_ax = fig.add_axes([0.02, 0.02, 0.96, 0.16])
     info_ax.axis('off')
     info_ax.set_xlim(0, 1)
     info_ax.set_ylim(0, 1)
     
-    # Left section: Top 20 Closeness Centrality
-    info_ax.text(0.02, 0.92, 'Top 20 Organizations by Closeness Centrality', 
-                transform=info_ax.transAxes, fontsize=14, fontweight='bold', color='#1e293b')
-    # Thin underline using plot() since axhline doesn't support transform
-    info_ax.plot([0.02, 0.52], [0.85, 0.85], color='#94a3b8', linewidth=0.8, transform=info_ax.transAxes)
+    # Left section: Top 20 Closeness Centrality (narrower - 0.02 to 0.42)
+    info_ax.text(0.02, 0.92, 'Top 20 by Closeness Centrality', 
+                transform=info_ax.transAxes, fontsize=13, fontweight='bold', color='#1e293b')
+    info_ax.plot([0.02, 0.42], [0.85, 0.85], color='#94a3b8', linewidth=0.8, transform=info_ax.transAxes)
     
     # First 10 (left side)
     for i, (node, score) in enumerate(sorted_closeness[:10]):
         y_pos = 0.78 - (i * 0.075)
-        info_ax.text(0.02, y_pos, f"{i+1}. {node[:35]}{'...' if len(node) > 35 else ''}", 
-                    transform=info_ax.transAxes, fontsize=12, color='#334155')
+        info_ax.text(0.02, y_pos, f"{i+1}. {node[:25]}{'...' if len(node) > 25 else ''}", 
+                    transform=info_ax.transAxes, fontsize=11, color='#334155')
     
     # Next 10 (right of first column)
     for i, (node, score) in enumerate(sorted_closeness[10:20]):
         y_pos = 0.78 - (i * 0.075)
-        info_ax.text(0.28, y_pos, f"{i+11}. {node[:35]}{'...' if len(node) > 35 else ''}", 
-                    transform=info_ax.transAxes, fontsize=12, color='#334155')
+        info_ax.text(0.22, y_pos, f"{i+11}. {node[:25]}{'...' if len(node) > 25 else ''}", 
+                    transform=info_ax.transAxes, fontsize=11, color='#334155')
     
-    # Right section: Network Metrics
-    info_ax.text(0.58, 0.92, 'Network Metrics', 
-                transform=info_ax.transAxes, fontsize=14, fontweight='bold', color='#1e293b')
-    # Thin underline using plot() since axhline doesn't support transform
-    info_ax.plot([0.58, 0.98], [0.85, 0.85], color='#94a3b8', linewidth=0.8, transform=info_ax.transAxes)
+    # Middle section: Network Metrics (0.44 to 0.64)
+    info_ax.text(0.44, 0.92, 'Network Metrics', 
+                transform=info_ax.transAxes, fontsize=13, fontweight='bold', color='#1e293b')
+    info_ax.plot([0.44, 0.64], [0.85, 0.85], color='#94a3b8', linewidth=0.8, transform=info_ax.transAxes)
     
-    info_ax.text(0.58, 0.72, f"Density: {network_metrics['density']:.4f}", 
-                transform=info_ax.transAxes, fontsize=12, color='#334155')
-    info_ax.text(0.58, 0.58, f"Centralization: {network_metrics['centralization']:.4f}", 
-                transform=info_ax.transAxes, fontsize=12, color='#334155')
-    info_ax.text(0.58, 0.44, f"Modularity: {network_metrics['modularity']:.4f}", 
-                transform=info_ax.transAxes, fontsize=12, color='#334155')
-    info_ax.text(0.58, 0.30, f"Communities: {network_metrics['numCommunities']}", 
-                transform=info_ax.transAxes, fontsize=12, color='#334155')
-    info_ax.text(0.58, 0.16, f"Components: {network_metrics['numComponents']}", 
-                transform=info_ax.transAxes, fontsize=12, color='#334155')
+    info_ax.text(0.44, 0.72, f"Density: {network_metrics['density']:.4f}", 
+                transform=info_ax.transAxes, fontsize=11, color='#334155')
+    info_ax.text(0.44, 0.58, f"Centralization: {network_metrics['centralization']:.4f}", 
+                transform=info_ax.transAxes, fontsize=11, color='#334155')
+    info_ax.text(0.44, 0.44, f"Modularity: {network_metrics['modularity']:.4f}", 
+                transform=info_ax.transAxes, fontsize=11, color='#334155')
+    info_ax.text(0.44, 0.30, f"Communities: {network_metrics['numCommunities']}", 
+                transform=info_ax.transAxes, fontsize=11, color='#334155')
+    info_ax.text(0.44, 0.16, f"Components: {network_metrics['numComponents']}", 
+                transform=info_ax.transAxes, fontsize=11, color='#334155')
+    
+    # Right section: Type Counts (0.66 to 0.98)
+    info_ax.text(0.66, 0.92, 'Type Counts', 
+                transform=info_ax.transAxes, fontsize=13, fontweight='bold', color='#1e293b')
+    info_ax.plot([0.66, 0.98], [0.85, 0.85], color='#94a3b8', linewidth=0.8, transform=info_ax.transAxes)
+    
+    # Organization types (left column under Type Counts)
+    info_ax.text(0.66, 0.72, 'Organizations:', 
+                transform=info_ax.transAxes, fontsize=11, fontweight='bold', color='#475569')
+    y_offset = 0.58
+    for ntype, count in sorted(node_type_counts.items(), key=lambda x: -x[1]):
+        info_ax.text(0.66, y_offset, f"  {ntype}: {count}", 
+                    transform=info_ax.transAxes, fontsize=10, color='#334155')
+        y_offset -= 0.12
+        if y_offset < 0.1:
+            break
+    
+    # Edge types (right column under Type Counts)
+    info_ax.text(0.82, 0.72, 'Relationships:', 
+                transform=info_ax.transAxes, fontsize=11, fontweight='bold', color='#475569')
+    y_offset = 0.58
+    for etype, count in sorted(edge_type_counts.items(), key=lambda x: -x[1]):
+        info_ax.text(0.82, y_offset, f"  {etype}: {count}", 
+                    transform=info_ax.transAxes, fontsize=10, color='#334155')
+        y_offset -= 0.12
+        if y_offset < 0.1:
+            break
     
     buffer = BytesIO()
     fig.savefig(buffer, format='png', dpi=150, bbox_inches='tight', 
