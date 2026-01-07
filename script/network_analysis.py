@@ -21,13 +21,13 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 import psycopg2
 
-# Wong colorblind-friendly palette for node types
+# Node type colors (Wong colorblind-friendly palette)
 type_colors = {
-    "Industry": "#E69F00",        # Orange
-    "University/College": "#0072B2",  # Blue
-    "Nonprofit": "#009E73",       # Green
-    "Government": "#CC79A7",      # Purple/Pink
-    "Unknown": "#F0E442",         # Yellow
+    "Industry": "#0072B2",        # Blue
+    "University/College": "#CC79A7",  # Pink/Purple
+    "Nonprofit": "#F0E442",       # Yellow
+    "Government": "#E69F00",      # Orange
+    "Unknown": "#009E73",         # Green
 }
 
 # Edge colors with balanced saturation (all ~60% lightness, similar saturation)
