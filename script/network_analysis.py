@@ -493,11 +493,16 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     legend_handles = []
     
     if legend_entries and color_by != "year":
+        if color_by == "community":
+            sorted_entries = sorted(legend_entries.items(), 
+                                   key=lambda x: int(x[0].replace("Community ", "")) if x[0].startswith("Community ") else 999)
+        else:
+            sorted_entries = legend_entries.items()
         legend_handles.extend([plt.Line2D([0], [0], marker='o', color='w', 
                                       markerfacecolor=color, markersize=8, label=label)
-                          for label, color in legend_entries.items()])
+                          for label, color in sorted_entries])
     
-    if edge_legend_entries:
+    if edge_legend_entries and color_by != "community":
         legend_handles.append(plt.Line2D([0], [0], color='none', label=''))
         legend_handles.append(plt.Line2D([0], [0], color='none', label='Edge Types:'))
         legend_handles.extend([plt.Line2D([0], [0], color=color, linewidth=2, label=label)
@@ -716,10 +721,16 @@ def render_base_network(sector: str, year_start: int, year_end: int, color_by: s
     
     if include_legend:
         legend_handles = []
-        for node_type, color in sorted(legend_entries.items()):
+        if color_by == "community":
+            sorted_node_entries = sorted(legend_entries.items(), 
+                                        key=lambda x: int(x[0].replace("Community ", "")) if x[0].startswith("Community ") else 999)
+        else:
+            sorted_node_entries = sorted(legend_entries.items())
+        for node_type, color in sorted_node_entries:
             legend_handles.append(plt.scatter([], [], c=color, s=100, label=node_type, edgecolors='white'))
-        for edge_type, color in sorted(edge_legend_entries.items()):
-            legend_handles.append(plt.Line2D([0], [0], color=color, linewidth=2, label=f"Edge: {edge_type}"))
+        if color_by != "community":
+            for edge_type, color in sorted(edge_legend_entries.items()):
+                legend_handles.append(plt.Line2D([0], [0], color=color, linewidth=2, label=f"Edge: {edge_type}"))
         if legend_handles:
             ax.legend(handles=legend_handles, loc='upper left', 
                      bbox_to_anchor=(0.0, 0.98), framealpha=0.5, fontsize=10, prop={'size': 10})
