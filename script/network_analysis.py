@@ -383,9 +383,8 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     fig, ax = plt.subplots(figsize=(14, 10))
     
     # Use graphviz sfdp layout algorithm (good for large networks)
-    # overlap_scaling reduces node overlap by scaling the layout
     layout_algorithm = "sfdp (Graphviz)"
-    pos = pygraphviz_layout(G, prog='sfdp', args='-Goverlap_scaling=2')
+    pos = pygraphviz_layout(G, prog='sfdp', args='-Goverlap_scaling=100')
     
     node_colors = []
     legend_entries = {}
