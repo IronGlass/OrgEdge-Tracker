@@ -720,8 +720,7 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
     
     # Left section: Top 20 Closeness Centrality
     info_ax.text(0.02, 0.92, 'Top 20 Organizations by Closeness Centrality', 
-                transform=info_ax.transAxes, fontsize=14, fontweight='bold', 
-                , color='#1e293b')
+                transform=info_ax.transAxes, fontsize=14, fontweight='bold', color='#1e293b')
     # Thin underline
     info_ax.axhline(y=0.85, xmin=0.02, xmax=0.52, color='#94a3b8', linewidth=0.8, transform=info_ax.transAxes)
     
@@ -739,8 +738,7 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
     
     # Right section: Network Metrics
     info_ax.text(0.58, 0.92, 'Network Metrics', 
-                transform=info_ax.transAxes, fontsize=14, fontweight='bold', 
-                , color='#1e293b')
+                transform=info_ax.transAxes, fontsize=14, fontweight='bold', color='#1e293b')
     # Thin underline
     info_ax.axhline(y=0.85, xmin=0.58, xmax=0.98, color='#94a3b8', linewidth=0.8, transform=info_ax.transAxes)
     
