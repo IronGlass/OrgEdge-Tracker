@@ -32,7 +32,7 @@ type_colors = {
 
 # Edge colors with balanced saturation (all ~60% lightness, similar saturation)
 edge_type_colors = {
-    "Conference": "#D2D2D2",      # Neutral gray - subtle for most common edges
+    "Conference": "#e0e0d3",      # Neutral gray - subtle for most common edges
     "Membership": "#6FAED6",      # Muted blue
     "Article": "#C87832",         # Muted orange
     "Grant": "#78C49C",           # Muted green
@@ -385,7 +385,7 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     # Use graphviz sfdp layout algorithm (good for large networks)
     # K=1 increases ideal edge length, repulsiveforce=2 pushes nodes apart more
     layout_algorithm = "sfdp (Graphviz)"
-    pos = pygraphviz_layout(G, prog='sfdp', args='-Gstart=random -GK=1 -Grepulsiveforce=2')
+    pos = pygraphviz_layout(G, prog='sfdp', args='-Gstart=random -GK=4 -Grepulsiveforce=1')
     
     node_colors = []
     legend_entries = {}
