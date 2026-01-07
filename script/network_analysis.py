@@ -30,13 +30,13 @@ type_colors = {
     "Unknown": "#F0E442",         # Yellow
 }
 
-# Complementary edge colors (muted tones that work with Wong palette)
+# Edge colors with balanced saturation (all ~60% lightness, similar saturation)
 edge_type_colors = {
-    "Conference": "#7B7B7B",      # Medium gray
-    "Membership": "#56B4E9",      # Sky blue (Wong palette complement)
-    "Article": "#D55E00",         # Vermillion (Wong palette)
-    "Grant": "#999999",           # Light gray
-    "Multiple": "#000000",        # Black for emphasis
+    "Conference": "#B6B6B6",      # Neutral gray - subtle for most common edges
+    "Membership": "#6FAED6",      # Muted blue
+    "Article": "#C87832",         # Muted orange
+    "Grant": "#78C49C",           # Muted green
+    "Multiple": "#B982B9",        # Muted magenta
 }
 
 INTERNATIONAL_GREY = "#9CA3AF"
