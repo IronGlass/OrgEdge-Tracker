@@ -517,11 +517,11 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
             color='gray', style='italic',
             bbox=dict(boxstyle='round,pad=0.3', facecolor='white', alpha=0.7, edgecolor='none'))
     
-    plt.tight_layout(rect=(0, 0, 1, 0.92))
+    plt.tight_layout()
     
     if legend_handles:
         fig.legend(handles=legend_handles, loc='upper left', 
-                   bbox_to_anchor=(0.01, 0.99), bbox_transform=fig.transFigure,
+                   bbox_to_anchor=(0.01, 0.92), bbox_transform=fig.transFigure,
                    framealpha=0.5, fontsize=10, prop={'size': 10})
     
     buffer = BytesIO()
