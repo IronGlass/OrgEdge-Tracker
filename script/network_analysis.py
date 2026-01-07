@@ -8,6 +8,7 @@ import json
 import sys
 import os
 import base64
+import math
 from io import BytesIO
 
 import matplotlib
@@ -670,13 +671,29 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
     nx.draw_networkx_nodes(G, pos, ax=ax, node_color=node_colors, node_size=200, 
                            edgecolors='white', linewidths=1)
     
-    # Add number labels for top 20 closeness centrality nodes
+    # Add number labels for top 20 closeness centrality nodes with annotation lines
+    # Calculate offset positions to avoid overlap - spread labels in different directions
     for node, rank in top20_nodes.items():
         if node in pos:
             x, y = pos[node]
-            ax.annotate(str(rank), (x, y), fontsize=12, fontweight='bold',
+            # Calculate offset angle based on rank to spread labels around
+            angle = (rank - 1) * (2 * math.pi / 20)  # Distribute evenly around circle
+            # Get axis limits to calculate appropriate offset distance
+            xlim = ax.get_xlim()
+            ylim = ax.get_ylim()
+            offset_scale_x = (xlim[1] - xlim[0]) * 0.08
+            offset_scale_y = (ylim[1] - ylim[0]) * 0.08
+            offset_x = math.cos(angle) * offset_scale_x
+            offset_y = math.sin(angle) * offset_scale_y
+            
+            # Position label at offset with line pointing to node
+            ax.annotate(str(rank), 
+                       xy=(x, y),  # Point to the node
+                       xytext=(x + offset_x, y + offset_y),  # Label position
+                       fontsize=11, fontweight='bold',
                        ha='center', va='center', color='white',
-                       bbox=dict(boxstyle='circle,pad=0.25', facecolor='#1e40af', edgecolor='white', linewidth=1))
+                       bbox=dict(boxstyle='circle,pad=0.3', facecolor='#1e40af', edgecolor='white', linewidth=1.5),
+                       arrowprops=dict(arrowstyle='-', color='#1e40af', linewidth=1.5, shrinkA=0, shrinkB=5))
     
     legend_handles = []
     
