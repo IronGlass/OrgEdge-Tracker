@@ -21,20 +21,30 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 import psycopg2
 
+# Wong colorblind-friendly palette
 type_colors = {
-    "Industry": "#56b3e9",
-    "University/College": "#cc79a7",
-    "Nonprofit": "#f0e442",
-    "Government": "#d55e00",
-    "Unknown": "#009e74",
+    "Industry": "#E69F00",        # Orange
+    "University/College": "#0072B2",  # Blue
+    "Nonprofit": "#009E73",       # Green
+    "Government": "#CC79A7",      # Purple/Pink
+    "Unknown": "#F0E442",         # Yellow
+}
+
+# Node shapes for each type (matplotlib marker codes)
+type_shapes = {
+    "Industry": "D",              # Diamond
+    "University/College": "^",    # Triangle up
+    "Nonprofit": "o",             # Circle
+    "Government": "s",            # Square
+    "Unknown": "p",               # Pentagon
 }
 
 edge_type_colors = {
-    "Conference": "#2ecc71",
-    "Membership": "#9b59b6",
-    "Article": "#e74c3c",
-    "Grant": "#3498db",
-    "Multiple": "#f39c12",
+    "Conference": "#bbbbbb",
+    "Membership": "#9f4a96",
+    "Article": "#2e2571",
+    "Grant": "#5da899",
+    "Multiple": "#337538",
 }
 
 INTERNATIONAL_GREY = "#9CA3AF"
@@ -461,14 +471,39 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     
     nx.draw_networkx_edges(G, pos, ax=ax, edge_color=edge_colors, width=1.5, alpha=0.8)
     
-    nx.draw_networkx_nodes(G, pos, ax=ax, node_color=node_colors, node_size=200, 
-                           edgecolors='white', linewidths=1)
+    # Draw nodes by type with different shapes
+    # Group nodes by their type
+    nodes_by_type = {}
+    for i, node in enumerate(G.nodes()):
+        node_type = G.nodes[node].get("type", "Unknown")
+        if node_type not in nodes_by_type:
+            nodes_by_type[node_type] = {"nodes": [], "colors": []}
+        nodes_by_type[node_type]["nodes"].append(node)
+        nodes_by_type[node_type]["colors"].append(node_colors[i])
+    
+    # Draw each type group with its shape
+    for node_type, data in nodes_by_type.items():
+        shape = type_shapes.get(node_type, "o")
+        nx.draw_networkx_nodes(G, pos, ax=ax, 
+                               nodelist=data["nodes"],
+                               node_color=data["colors"], 
+                               node_size=200,
+                               node_shape=shape,
+                               edgecolors='white', 
+                               linewidths=1)
     
     legend_handles = []
     
     if legend_entries and color_by != "year":
-        legend_handles.extend([plt.Line2D([0], [0], marker='o', color='w', 
-                                      markerfacecolor=color, markersize=8, label=label)
+        # Include both color and shape in legend
+        legend_handles.extend([plt.Line2D([0], [0], 
+                                      marker=type_shapes.get(label, 'o'), 
+                                      color='w', 
+                                      markerfacecolor=color, 
+                                      markersize=10, 
+                                      markeredgecolor='white',
+                                      markeredgewidth=0.5,
+                                      label=label)
                           for label, color in legend_entries.items()])
     
     if edge_legend_entries:
