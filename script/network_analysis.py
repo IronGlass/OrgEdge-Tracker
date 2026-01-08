@@ -269,6 +269,23 @@ def get_communities(G: nx.Graph) -> dict:
     except:
         return {n: 0 for n in G.nodes()}
 
+def generate_distinct_colors(n: int) -> list:
+    """Generate n visually distinct colors using HSV color space."""
+    from matplotlib.colors import to_hex
+    import colorsys
+    
+    if n <= 0:
+        return []
+    
+    colors = []
+    for i in range(n):
+        hue = i / n
+        saturation = 0.7 + (i % 3) * 0.1
+        value = 0.85 - (i % 2) * 0.15
+        rgb = colorsys.hsv_to_rgb(hue, saturation, value)
+        colors.append(to_hex(rgb))
+    return colors
+
 def compute_network_metrics(G: nx.Graph) -> dict:
     """Compute network-level metrics."""
     n = G.number_of_nodes()
@@ -436,7 +453,7 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     elif color_by == "community":
         node_community = get_communities(G)
         num_communities = len(set(node_community.values())) if node_community else 1
-        cmap = cm.get_cmap('tab10')
+        community_colors = generate_distinct_colors(num_communities)
         
         for node in G.nodes():
             country = G.nodes[node].get("country", "USA")
@@ -446,7 +463,7 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
                 node_colors.append(INTERNATIONAL_GREY)
             else:
                 comm = node_community.get(node, 0)
-                color = cmap(comm % 10)
+                color = community_colors[comm]
                 node_colors.append(color)
                 comm_label = f"Community {comm + 1}"
                 if comm_label not in legend_entries:
@@ -464,11 +481,17 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     other_colors = []
     edge_legend_entries = {}
     
+    # In community mode, use neutral gray for all edges
+    NEUTRAL_EDGE_GRAY = "#9CA3AF"
+    
     for u, v, data in G.edges(data=True):
         edge_type = data.get("type", "Unknown")
-        color = edge_type_colors.get(edge_type, "#CBD5E1")
-        if edge_type not in edge_legend_entries:
-            edge_legend_entries[edge_type] = color
+        if color_by == "community":
+            color = NEUTRAL_EDGE_GRAY
+        else:
+            color = edge_type_colors.get(edge_type, "#CBD5E1")
+            if edge_type not in edge_legend_entries:
+                edge_legend_entries[edge_type] = color
         
         if edge_type == "Conference":
             conference_edges.append((u, v))
@@ -602,7 +625,7 @@ def render_base_network(sector: str, year_start: int, year_end: int, color_by: s
     elif color_by == "community":
         node_community = get_communities(G)
         num_communities = len(set(node_community.values())) if node_community else 1
-        cmap = cm.get_cmap('tab10')
+        community_colors = generate_distinct_colors(num_communities)
         
         for node in G.nodes():
             country = G.nodes[node].get("country", "USA")
@@ -612,7 +635,7 @@ def render_base_network(sector: str, year_start: int, year_end: int, color_by: s
                 node_colors.append(INTERNATIONAL_GREY)
             else:
                 comm = node_community.get(node, 0)
-                color = cmap(comm % 10)
+                color = community_colors[comm]
                 node_colors.append(color)
                 comm_label = f"Community {comm + 1}"
                 if comm_label not in legend_entries:
@@ -629,11 +652,17 @@ def render_base_network(sector: str, year_start: int, year_end: int, color_by: s
     other_colors = []
     edge_legend_entries = {}
     
+    # In community mode, use neutral gray for all edges
+    NEUTRAL_EDGE_GRAY = "#9CA3AF"
+    
     for u, v, data in G.edges(data=True):
         edge_type = data.get("type", "Unknown")
-        color = edge_type_colors.get(edge_type, "#CBD5E1")
-        if edge_type not in edge_legend_entries:
-            edge_legend_entries[edge_type] = color
+        if color_by == "community":
+            color = NEUTRAL_EDGE_GRAY
+        else:
+            color = edge_type_colors.get(edge_type, "#CBD5E1")
+            if edge_type not in edge_legend_entries:
+                edge_legend_entries[edge_type] = color
         
         if edge_type == "Conference":
             conference_edges.append((u, v))
