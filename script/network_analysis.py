@@ -270,18 +270,44 @@ def get_communities(G: nx.Graph) -> dict:
         return {n: 0 for n in G.nodes()}
 
 def generate_distinct_colors(n: int) -> list:
-    """Generate n visually distinct colors using HSV color space."""
+    """Generate n visually distinct colors with blue first, then mixed order."""
     from matplotlib.colors import to_hex
     import colorsys
     
     if n <= 0:
         return []
     
-    colors = []
-    for i in range(n):
-        hue = i / n
-        saturation = 0.7 + (i % 3) * 0.1
-        value = 0.85 - (i % 2) * 0.15
+    base_colors = [
+        "#3B82F6",
+        "#EF4444",
+        "#22C55E",
+        "#F59E0B",
+        "#8B5CF6",
+        "#EC4899",
+        "#06B6D4",
+        "#84CC16",
+        "#F97316",
+        "#6366F1",
+        "#14B8A6",
+        "#A855F7",
+        "#10B981",
+        "#F43F5E",
+        "#0EA5E9",
+        "#FBBF24",
+        "#7C3AED",
+        "#34D399",
+        "#FB7185",
+        "#2DD4BF",
+    ]
+    
+    if n <= len(base_colors):
+        return base_colors[:n]
+    
+    colors = base_colors.copy()
+    for i in range(len(base_colors), n):
+        hue = (i * 0.618033988749895) % 1.0
+        saturation = 0.65 + (i % 3) * 0.1
+        value = 0.75 + (i % 2) * 0.1
         rgb = colorsys.hsv_to_rgb(hue, saturation, value)
         colors.append(to_hex(rgb))
     return colors
