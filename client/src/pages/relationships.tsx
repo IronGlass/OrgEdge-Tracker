@@ -155,6 +155,8 @@ export default function Relationships() {
   const [bulkReplaceOldName, setBulkReplaceOldName] = React.useState("");
   const [bulkReplaceNewName, setBulkReplaceNewName] = React.useState("");
   const [isBulkReplacing, setIsBulkReplacing] = React.useState(false);
+  const [yearStart, setYearStart] = React.useState<number | null>(null);
+  const [yearEnd, setYearEnd] = React.useState<number | null>(null);
 
   const { data: relationships = [], isLoading } = useQuery<Relationship[]>({
     queryKey: ["/api/relationships", activeGroup],
@@ -172,14 +174,30 @@ export default function Relationships() {
     return ["All Types", ...uniqueTypes];
   }, [groupRelationships]);
 
+  const yearRange = React.useMemo(() => {
+    if (groupRelationships.length === 0) return { min: 2000, max: 2025 };
+    const years = groupRelationships.map(r => r.year).filter(y => y > 0);
+    return {
+      min: Math.min(...years),
+      max: Math.max(...years),
+    };
+  }, [groupRelationships]);
+
   const filteredRelationships = groupRelationships.filter((rel) => {
     const matchesSearch =
       rel.sourceOrg.toLowerCase().includes(searchTerm.toLowerCase()) ||
       rel.targetOrg.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesType = typeFilter === "All Types" || rel.type === typeFilter;
     const matchesVerification = !showOnlyNeedsVerification || rel.sourceNeedsVerification || rel.targetNeedsVerification;
-    return matchesSearch && matchesType && matchesVerification;
+    const matchesYearStart = yearStart === null || rel.year >= yearStart;
+    const matchesYearEnd = yearEnd === null || rel.year <= yearEnd;
+    return matchesSearch && matchesType && matchesVerification && matchesYearStart && matchesYearEnd;
   });
+
+  const yearFilteredCount = React.useMemo(() => {
+    if (yearStart === null && yearEnd === null) return null;
+    return filteredRelationships.length;
+  }, [filteredRelationships, yearStart, yearEnd]);
 
   const needsVerificationCount = groupRelationships.filter((r) => r.sourceNeedsVerification || r.targetNeedsVerification).length;
 
@@ -198,7 +216,7 @@ export default function Relationships() {
 
   React.useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, typeFilter, activeGroup, showOnlyNeedsVerification]);
+  }, [searchTerm, typeFilter, activeGroup, showOnlyNeedsVerification, yearStart, yearEnd]);
 
   const handleFileUpload = async (file: File) => {
     setIsUploading(true);
@@ -744,7 +762,7 @@ export default function Relationships() {
                   </CardTitle>
                   <CardDescription>{groupConfigs["e-textiles"].description}</CardDescription>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <div className="relative">
                     <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
@@ -767,6 +785,34 @@ export default function Relationships() {
                       ))}
                     </SelectContent>
                   </Select>
+                  <div className="flex items-center gap-1">
+                    <Input
+                      type="number"
+                      placeholder={`${yearRange.min}`}
+                      value={yearStart ?? ""}
+                      onChange={(e) => setYearStart(e.target.value ? parseInt(e.target.value) : null)}
+                      className="w-20"
+                      min={yearRange.min}
+                      max={yearRange.max}
+                      data-testid="input-year-start-e-textiles"
+                    />
+                    <span className="text-muted-foreground">–</span>
+                    <Input
+                      type="number"
+                      placeholder={`${yearRange.max}`}
+                      value={yearEnd ?? ""}
+                      onChange={(e) => setYearEnd(e.target.value ? parseInt(e.target.value) : null)}
+                      className="w-20"
+                      min={yearRange.min}
+                      max={yearRange.max}
+                      data-testid="input-year-end-e-textiles"
+                    />
+                    {yearFilteredCount !== null && (
+                      <span className="text-sm text-muted-foreground ml-1">
+                        ({yearFilteredCount})
+                      </span>
+                    )}
+                  </div>
                   {needsVerificationCount > 0 && (
                     <Button
                       variant={showOnlyNeedsVerification ? "default" : "outline"}
@@ -942,7 +988,7 @@ export default function Relationships() {
                   </CardTitle>
                   <CardDescription>{groupConfigs["sustainable"].description}</CardDescription>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <div className="relative">
                     <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
@@ -965,6 +1011,34 @@ export default function Relationships() {
                       ))}
                     </SelectContent>
                   </Select>
+                  <div className="flex items-center gap-1">
+                    <Input
+                      type="number"
+                      placeholder={`${yearRange.min}`}
+                      value={yearStart ?? ""}
+                      onChange={(e) => setYearStart(e.target.value ? parseInt(e.target.value) : null)}
+                      className="w-20"
+                      min={yearRange.min}
+                      max={yearRange.max}
+                      data-testid="input-year-start-sustainable"
+                    />
+                    <span className="text-muted-foreground">–</span>
+                    <Input
+                      type="number"
+                      placeholder={`${yearRange.max}`}
+                      value={yearEnd ?? ""}
+                      onChange={(e) => setYearEnd(e.target.value ? parseInt(e.target.value) : null)}
+                      className="w-20"
+                      min={yearRange.min}
+                      max={yearRange.max}
+                      data-testid="input-year-end-sustainable"
+                    />
+                    {yearFilteredCount !== null && (
+                      <span className="text-sm text-muted-foreground ml-1">
+                        ({yearFilteredCount})
+                      </span>
+                    )}
+                  </div>
                   {needsVerificationCount > 0 && (
                     <Button
                       variant={showOnlyNeedsVerification ? "default" : "outline"}
