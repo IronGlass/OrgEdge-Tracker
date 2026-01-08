@@ -201,12 +201,19 @@ export default function Relationships() {
 
   const needsVerificationCount = groupRelationships.filter((r) => r.sourceNeedsVerification || r.targetNeedsVerification).length;
 
-  const stats = {
-    total: groupRelationships.length,
-    collaborations: groupRelationships.filter((r) => r.type === "Collaboration").length,
-    research: groupRelationships.filter((r) => r.type === "Research Partnership").length,
-    other: groupRelationships.filter((r) => !["Collaboration", "Research Partnership"].includes(r.type)).length,
-  };
+  const stats = React.useMemo(() => {
+    const allOrgs = new Set<string>();
+    groupRelationships.forEach((r) => {
+      allOrgs.add(r.sourceOrg);
+      allOrgs.add(r.targetOrg);
+    });
+    return {
+      total: groupRelationships.length,
+      uniqueNodes: allOrgs.size,
+      research: groupRelationships.filter((r) => r.type === "Research Partnership").length,
+      other: groupRelationships.filter((r) => !["Collaboration", "Research Partnership"].includes(r.type)).length,
+    };
+  }, [groupRelationships]);
 
   const totalPages = Math.ceil(filteredRelationships.length / ITEMS_PER_PAGE);
   const paginatedRelationships = filteredRelationships.slice(
@@ -722,12 +729,12 @@ export default function Relationships() {
             </Card>
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Collaborations</CardTitle>
+                <CardTitle className="text-sm font-medium">Unique Organizations</CardTitle>
                 <Building2 className="h-4 w-4 text-blue-500" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold" data-testid="stat-collaborations-e-textiles">{stats.collaborations}</div>
-                <p className="text-xs text-muted-foreground">Joint projects</p>
+                <div className="text-2xl font-bold" data-testid="stat-unique-nodes-e-textiles">{stats.uniqueNodes}</div>
+                <p className="text-xs text-muted-foreground">Network nodes</p>
               </CardContent>
             </Card>
             <Card>
@@ -948,12 +955,12 @@ export default function Relationships() {
             </Card>
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Collaborations</CardTitle>
+                <CardTitle className="text-sm font-medium">Unique Organizations</CardTitle>
                 <Building2 className="h-4 w-4 text-blue-500" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold" data-testid="stat-collaborations-sustainable">{stats.collaborations}</div>
-                <p className="text-xs text-muted-foreground">Joint projects</p>
+                <div className="text-2xl font-bold" data-testid="stat-unique-nodes-sustainable">{stats.uniqueNodes}</div>
+                <p className="text-xs text-muted-foreground">Network nodes</p>
               </CardContent>
             </Card>
             <Card>
