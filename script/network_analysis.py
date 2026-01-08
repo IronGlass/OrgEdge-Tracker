@@ -1141,24 +1141,53 @@ def render_base_network(sector: str,
                     'node_y': y
                 }
 
-        for iteration in range(10):
-            ranks = sorted(label_positions.keys())
-            for i, rank1 in enumerate(ranks):
-                for rank2 in ranks[i + 1:]:
-                    pos1 = label_positions[rank1]
-                    pos2 = label_positions[rank2]
-                    dx = pos2['x'] - pos1['x']
-                    dy = pos2['y'] - pos1['y']
-                    dist = math.sqrt(dx * dx + dy * dy)
-                    min_dist = label_radius * 2.5
-                    if dist < min_dist and dist > 0:
-                        overlap = min_dist - dist
-                        push_x = (dx / dist) * overlap * 0.6
-                        push_y = (dy / dist) * overlap * 0.6
-                        label_positions[rank2]['x'] += push_x
-                        label_positions[rank2]['y'] += push_y
-                    elif dist == 0:
-                        label_positions[rank2]['x'] += label_radius * 2
+        # Compute centroid of labeled nodes for radial projection
+        if label_positions:
+            centroid_x = sum(lp['node_x'] for lp in label_positions.values()) / len(label_positions)
+            centroid_y = sum(lp['node_y'] for lp in label_positions.values()) / len(label_positions)
+            
+            # Compute angles and distances for each label
+            for rank, lpos in label_positions.items():
+                dx = lpos['node_x'] - centroid_x
+                dy = lpos['node_y'] - centroid_y
+                lpos['angle'] = math.atan2(dy, dx)
+                lpos['rad_dist'] = math.sqrt(dx * dx + dy * dy)
+            
+            # Iteratively enforce minimum angular separation until stable
+            min_angle_sep = math.pi / 8  # Minimum 22.5 degrees between labels
+            
+            for iteration in range(20):  # Run multiple passes until stable
+                # Re-sort by current angles each iteration
+                sorted_by_angle = sorted(label_positions.items(), key=lambda x: x[1]['angle'])
+                made_adjustment = False
+                
+                for i in range(len(sorted_by_angle)):
+                    curr_rank, curr_pos = sorted_by_angle[i]
+                    next_rank, next_pos = sorted_by_angle[(i + 1) % len(sorted_by_angle)]
+                    
+                    angle_diff = next_pos['angle'] - curr_pos['angle']
+                    if angle_diff < 0:
+                        angle_diff += 2 * math.pi
+                    
+                    if angle_diff < min_angle_sep:
+                        adjustment = (min_angle_sep - angle_diff) / 2 * 0.8
+                        label_positions[curr_rank]['angle'] -= adjustment
+                        label_positions[next_rank]['angle'] += adjustment
+                        made_adjustment = True
+                
+                if not made_adjustment:
+                    break
+            
+            # Final sort after all adjustments
+            sorted_by_angle = sorted(label_positions.items(), key=lambda x: x[1]['angle'])
+            
+            # Position labels at adjusted angles with varying distances based on rank
+            for i, (rank, lpos) in enumerate(sorted_by_angle):
+                angle = lpos['angle']
+                # Use 3 distance tiers to spread labels radially
+                dist_mult = 3.0 + (i % 3) * 1.5  # 3.0, 4.5, or 6.0
+                lpos['x'] = lpos['node_x'] + math.cos(angle) * label_radius * dist_mult
+                lpos['y'] = lpos['node_y'] + math.sin(angle) * label_radius * dist_mult
 
         for rank, lpos in label_positions.items():
             dx = lpos['x'] - lpos['node_x']
@@ -1348,11 +1377,11 @@ def render_graph_enhanced(sector: str,
         f"Communities: {network_metrics['numCommunities']}\n"
         f"Components: {network_metrics['numComponents']}")
     img_ax.text(0.98,
-                0.55,
+                0.18,
                 network_metrics_text,
                 transform=img_ax.transAxes,
                 fontsize=10,
-                verticalalignment='center',
+                verticalalignment='bottom',
                 horizontalalignment='right',
                 color='#1e293b',
                 fontweight='normal',
@@ -1551,10 +1580,10 @@ def render_graph_enhanced_community(sector: str,
         f"Modularity: {network_metrics['modularity']:.4f}\n"
         f"Communities: {network_metrics['numCommunities']}\n"
         f"Components: {network_metrics['numComponents']}")
-    img_ax.text(0.98, 0.55, network_metrics_text,
+    img_ax.text(0.98, 0.18, network_metrics_text,
                 transform=img_ax.transAxes,
                 fontsize=10,
-                verticalalignment='center',
+                verticalalignment='bottom',
                 horizontalalignment='right',
                 color='#1e293b',
                 fontweight='normal',
