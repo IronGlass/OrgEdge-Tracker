@@ -12,6 +12,7 @@ import math
 from io import BytesIO
 
 import matplotlib
+
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import matplotlib.cm as cm
@@ -25,34 +26,36 @@ import psycopg2
 
 # Node type colors (Wong colorblind-friendly palette)
 type_colors = {
-    "Industry": "#0072B2",        # Blue
+    "Industry": "#0072B2",  # Blue
     "University/College": "#CC79A7",  # Pink/Purple
-    "Nonprofit": "#F0E442",       # Yellow
-    "Government": "#E69F00",      # Orange
-    "Unknown": "#009E73",         # Green
+    "Nonprofit": "#F0E442",  # Yellow
+    "Government": "#E69F00",  # Orange
+    "Unknown": "#009E73",  # Green
 }
 
 # Edge colors with balanced saturation (all ~60% lightness, similar saturation)
 edge_type_colors = {
-    "Conference": "#B6B6B6",      # Neutral gray - subtle for most common edges
-    "Membership": "#6FAED6",      # Muted blue
-    "Article": "#C87832",         # Muted orange
-    "Grant": "#78C49C",           # Muted green
-    "Multiple": "#B982B9",        # Muted magenta
+    "Conference": "#B6B6B6",  # Neutral gray - subtle for most common edges
+    "Membership": "#6FAED6",  # Muted blue
+    "Article": "#C87832",  # Muted orange
+    "Grant": "#78C49C",  # Muted green
+    "Multiple": "#B982B9",  # Muted magenta
 }
 
 INTERNATIONAL_GREY = "#9CA3AF"
 
 USA_COUNTRY_VARIANTS = {
-    "usa", "us", "u.s.", "u.s.a.", "united states", "united states of america", 
+    "usa", "us", "u.s.", "u.s.a.", "united states", "united states of america",
     "america", "the united states", "the united states of america"
 }
+
 
 def is_usa_country(country: str) -> bool:
     """Check if a country string represents the USA."""
     if not country:
         return True
     return country.lower().strip() in USA_COUNTRY_VARIANTS
+
 
 def get_db_connection():
     """Get database connection from DATABASE_URL env variable."""
@@ -65,12 +68,13 @@ def get_db_connection():
         print(f"Database connection error: {e}", file=sys.stderr)
         return None
 
+
 def fetch_organizations_from_db():
     """Fetch organization attributes from database."""
     conn = get_db_connection()
     if not conn:
         return {}
-    
+
     try:
         cursor = conn.cursor()
         cursor.execute("""
@@ -78,7 +82,7 @@ def fetch_organizations_from_db():
             FROM organizations
         """)
         rows = cursor.fetchall()
-        
+
         orgs = {}
         for row in rows:
             name, org_type, year_founded, country = row
@@ -95,32 +99,38 @@ def fetch_organizations_from_db():
     finally:
         conn.close()
 
-def fetch_relationships_from_db(sector: str, year_start: int, year_end: int, edge_types: list = None):
+
+def fetch_relationships_from_db(sector: str,
+                                year_start: int,
+                                year_end: int,
+                                edge_types: list = None):
     """Fetch relationships from database filtered by sector, year range, and optionally edge types."""
     if edge_types is not None and len(edge_types) == 0:
         return []
-    
+
     conn = get_db_connection()
     if not conn:
         return []
-    
+
     try:
         cursor = conn.cursor()
         if edge_types and len(edge_types) > 0:
             placeholders = ",".join(["%s"] * len(edge_types))
-            cursor.execute(f"""
+            cursor.execute(
+                f"""
                 SELECT source_org, target_org, type, year, "group"
                 FROM relationships
                 WHERE "group" = %s AND year >= %s AND year <= %s AND type IN ({placeholders})
             """, (sector, year_start, year_end, *edge_types))
         else:
-            cursor.execute("""
+            cursor.execute(
+                """
                 SELECT source_org, target_org, type, year, "group"
                 FROM relationships
                 WHERE "group" = %s AND year >= %s AND year <= %s
             """, (sector, year_start, year_end))
         rows = cursor.fetchall()
-        
+
         relationships = []
         for row in rows:
             source, target, rel_type, year, group = row
@@ -138,86 +148,327 @@ def fetch_relationships_from_db(sector: str, year_start: int, year_end: int, edg
     finally:
         conn.close()
 
-def fetch_relationships(sector: str, year_start: int, year_end: int, edge_types: list = None):
+
+def fetch_relationships(sector: str,
+                        year_start: int,
+                        year_end: int,
+                        edge_types: list = None):
     """Fetch relationships - tries database first, falls back to mock data."""
     if edge_types is not None and len(edge_types) == 0:
         return []
-    
-    db_relationships = fetch_relationships_from_db(sector, year_start, year_end, edge_types)
+
+    db_relationships = fetch_relationships_from_db(sector, year_start,
+                                                   year_end, edge_types)
     if db_relationships:
         return db_relationships
-    
+
     mock_relationships = [
-        {"source": "3M", "target": "Auburn University", "type": "Conference", "year": 2023, "group": "e-textiles"},
-        {"source": "AiQ Smart Clothing", "target": "Arizona State University", "type": "Grant", "year": 2022, "group": "e-textiles"},
-        {"source": "Agilent Technologies", "target": "Ball State University", "type": "Conference", "year": 2023, "group": "e-textiles"},
-        {"source": "Alexium International", "target": "AFFOA", "type": "Membership", "year": 2021, "group": "e-textiles"},
-        {"source": "Abacus Technology", "target": "ARM Institute", "type": "Grant", "year": 2020, "group": "e-textiles"},
-        {"source": "Auburn University", "target": "AFFOA", "type": "Membership", "year": 2022, "group": "e-textiles"},
-        {"source": "AiQ Smart Clothing", "target": "3M", "type": "Article", "year": 2023, "group": "e-textiles"},
-        {"source": "16Lab", "target": "Aarhus University", "type": "Article", "year": 2021, "group": "e-textiles"},
-        {"source": "Accenture Labs", "target": "Appalachian State University", "type": "Conference", "year": 2022, "group": "e-textiles"},
-        {"source": "Adidas", "target": "Better Cotton Initiative", "type": "Membership", "year": 2022, "group": "sustainable"},
-        {"source": "Abercrombie & Fitch", "target": "AATCC", "type": "Conference", "year": 2021, "group": "sustainable"},
-        {"source": "AB Lindex", "target": "Apparel Impact Institute", "type": "Membership", "year": 2020, "group": "sustainable"},
-        {"source": "ARMEDANGELS", "target": "Aid by Trade Foundation", "type": "Grant", "year": 2021, "group": "sustainable"},
-        {"source": "AGI Denim", "target": "Bremen Cotton Exchange", "type": "Membership", "year": 2023, "group": "sustainable"},
-        {"source": "Acne Studios", "target": "Accelerating Circularity", "type": "Article", "year": 2022, "group": "sustainable"},
-        {"source": "Adidas", "target": "Apparel Impact Institute", "type": "Membership", "year": 2023, "group": "sustainable"},
-        {"source": "AllSaints Retail Ltd", "target": "Better Cotton Initiative", "type": "Grant", "year": 2020, "group": "sustainable"},
-        {"source": "ABOUT YOU", "target": "American Sustainable Business Council", "type": "Membership", "year": 2019, "group": "sustainable"},
-        {"source": "AB Lindex", "target": "ABRAPA", "type": "Conference", "year": 2021, "group": "sustainable"},
+        {
+            "source": "3M",
+            "target": "Auburn University",
+            "type": "Conference",
+            "year": 2023,
+            "group": "e-textiles"
+        },
+        {
+            "source": "AiQ Smart Clothing",
+            "target": "Arizona State University",
+            "type": "Grant",
+            "year": 2022,
+            "group": "e-textiles"
+        },
+        {
+            "source": "Agilent Technologies",
+            "target": "Ball State University",
+            "type": "Conference",
+            "year": 2023,
+            "group": "e-textiles"
+        },
+        {
+            "source": "Alexium International",
+            "target": "AFFOA",
+            "type": "Membership",
+            "year": 2021,
+            "group": "e-textiles"
+        },
+        {
+            "source": "Abacus Technology",
+            "target": "ARM Institute",
+            "type": "Grant",
+            "year": 2020,
+            "group": "e-textiles"
+        },
+        {
+            "source": "Auburn University",
+            "target": "AFFOA",
+            "type": "Membership",
+            "year": 2022,
+            "group": "e-textiles"
+        },
+        {
+            "source": "AiQ Smart Clothing",
+            "target": "3M",
+            "type": "Article",
+            "year": 2023,
+            "group": "e-textiles"
+        },
+        {
+            "source": "16Lab",
+            "target": "Aarhus University",
+            "type": "Article",
+            "year": 2021,
+            "group": "e-textiles"
+        },
+        {
+            "source": "Accenture Labs",
+            "target": "Appalachian State University",
+            "type": "Conference",
+            "year": 2022,
+            "group": "e-textiles"
+        },
+        {
+            "source": "Adidas",
+            "target": "Better Cotton Initiative",
+            "type": "Membership",
+            "year": 2022,
+            "group": "sustainable"
+        },
+        {
+            "source": "Abercrombie & Fitch",
+            "target": "AATCC",
+            "type": "Conference",
+            "year": 2021,
+            "group": "sustainable"
+        },
+        {
+            "source": "AB Lindex",
+            "target": "Apparel Impact Institute",
+            "type": "Membership",
+            "year": 2020,
+            "group": "sustainable"
+        },
+        {
+            "source": "ARMEDANGELS",
+            "target": "Aid by Trade Foundation",
+            "type": "Grant",
+            "year": 2021,
+            "group": "sustainable"
+        },
+        {
+            "source": "AGI Denim",
+            "target": "Bremen Cotton Exchange",
+            "type": "Membership",
+            "year": 2023,
+            "group": "sustainable"
+        },
+        {
+            "source": "Acne Studios",
+            "target": "Accelerating Circularity",
+            "type": "Article",
+            "year": 2022,
+            "group": "sustainable"
+        },
+        {
+            "source": "Adidas",
+            "target": "Apparel Impact Institute",
+            "type": "Membership",
+            "year": 2023,
+            "group": "sustainable"
+        },
+        {
+            "source": "AllSaints Retail Ltd",
+            "target": "Better Cotton Initiative",
+            "type": "Grant",
+            "year": 2020,
+            "group": "sustainable"
+        },
+        {
+            "source": "ABOUT YOU",
+            "target": "American Sustainable Business Council",
+            "type": "Membership",
+            "year": 2019,
+            "group": "sustainable"
+        },
+        {
+            "source": "AB Lindex",
+            "target": "ABRAPA",
+            "type": "Conference",
+            "year": 2021,
+            "group": "sustainable"
+        },
     ]
-    
+
     filtered = [
         r for r in mock_relationships
         if r["group"] == sector and year_start <= r["year"] <= year_end
     ]
-    
+
     if edge_types and len(edge_types) > 0:
         filtered = [r for r in filtered if r["type"] in edge_types]
-    
+
     return filtered
+
 
 def get_node_attributes():
     """Get node attributes - tries database first, falls back to mock data."""
     db_orgs = fetch_organizations_from_db()
     if db_orgs:
         return db_orgs
-    
+
     mock_node_attributes = {
-        "3M": {"type": "Industry", "year_founded": 1902, "country": "United States"},
-        "16Lab": {"type": "Industry", "year_founded": 2010, "country": "USA"},
-        "AiQ Smart Clothing": {"type": "Industry", "year_founded": 2010, "country": "Taiwan"},
-        "Agilent Technologies": {"type": "Industry", "year_founded": 1999, "country": "United States"},
-        "Alexium International": {"type": "Industry", "year_founded": 2005, "country": "United States"},
-        "Abacus Technology": {"type": "Industry", "year_founded": 1983, "country": "United States"},
-        "Accenture Labs": {"type": "Industry", "year_founded": 2001, "country": "Ireland"},
-        "Auburn University": {"type": "University/College", "year_founded": 1856, "country": "United States"},
-        "Arizona State University": {"type": "University/College", "year_founded": 1885, "country": "United States"},
-        "Ball State University": {"type": "University/College", "year_founded": 1918, "country": "United States"},
-        "Aarhus University": {"type": "University/College", "year_founded": 1928, "country": "Denmark"},
-        "Appalachian State University": {"type": "University/College", "year_founded": 1899, "country": "United States"},
-        "AFFOA": {"type": "Nonprofit", "year_founded": 2016, "country": "United States"},
-        "ARM Institute": {"type": "Nonprofit", "year_founded": 1929, "country": "United States"},
-        "Adidas": {"type": "Industry", "year_founded": 1924, "country": "Germany"},
-        "Better Cotton Initiative": {"type": "Nonprofit", "year_founded": 2005, "country": "Switzerland"},
-        "Abercrombie & Fitch": {"type": "Industry", "year_founded": 1892, "country": "United States"},
-        "AATCC": {"type": "Nonprofit", "year_founded": 1921, "country": "United States"},
-        "AB Lindex": {"type": "Industry", "year_founded": 1954, "country": "Sweden"},
-        "Apparel Impact Institute": {"type": "Nonprofit", "year_founded": 2017, "country": "United States"},
-        "ARMEDANGELS": {"type": "Industry", "year_founded": 2007, "country": "Germany"},
-        "Aid by Trade Foundation": {"type": "Nonprofit", "year_founded": 2005, "country": "Germany"},
-        "AGI Denim": {"type": "Industry", "year_founded": 1993, "country": "Pakistan"},
-        "Bremen Cotton Exchange": {"type": "Nonprofit", "year_founded": 1875, "country": "Germany"},
-        "Acne Studios": {"type": "Industry", "year_founded": 1996, "country": "Sweden"},
-        "Accelerating Circularity": {"type": "Nonprofit", "year_founded": 2020, "country": "United States"},
-        "AllSaints Retail Ltd": {"type": "Industry", "year_founded": 1994, "country": "United Kingdom"},
-        "ABOUT YOU": {"type": "Industry", "year_founded": 2014, "country": "Germany"},
-        "American Sustainable Business Council": {"type": "Nonprofit", "year_founded": 2009, "country": "United States"},
-        "ABRAPA": {"type": "Nonprofit", "year_founded": 1999, "country": "Brazil"},
+        "3M": {
+            "type": "Industry",
+            "year_founded": 1902,
+            "country": "United States"
+        },
+        "16Lab": {
+            "type": "Industry",
+            "year_founded": 2010,
+            "country": "USA"
+        },
+        "AiQ Smart Clothing": {
+            "type": "Industry",
+            "year_founded": 2010,
+            "country": "Taiwan"
+        },
+        "Agilent Technologies": {
+            "type": "Industry",
+            "year_founded": 1999,
+            "country": "United States"
+        },
+        "Alexium International": {
+            "type": "Industry",
+            "year_founded": 2005,
+            "country": "United States"
+        },
+        "Abacus Technology": {
+            "type": "Industry",
+            "year_founded": 1983,
+            "country": "United States"
+        },
+        "Accenture Labs": {
+            "type": "Industry",
+            "year_founded": 2001,
+            "country": "Ireland"
+        },
+        "Auburn University": {
+            "type": "University/College",
+            "year_founded": 1856,
+            "country": "United States"
+        },
+        "Arizona State University": {
+            "type": "University/College",
+            "year_founded": 1885,
+            "country": "United States"
+        },
+        "Ball State University": {
+            "type": "University/College",
+            "year_founded": 1918,
+            "country": "United States"
+        },
+        "Aarhus University": {
+            "type": "University/College",
+            "year_founded": 1928,
+            "country": "Denmark"
+        },
+        "Appalachian State University": {
+            "type": "University/College",
+            "year_founded": 1899,
+            "country": "United States"
+        },
+        "AFFOA": {
+            "type": "Nonprofit",
+            "year_founded": 2016,
+            "country": "United States"
+        },
+        "ARM Institute": {
+            "type": "Nonprofit",
+            "year_founded": 1929,
+            "country": "United States"
+        },
+        "Adidas": {
+            "type": "Industry",
+            "year_founded": 1924,
+            "country": "Germany"
+        },
+        "Better Cotton Initiative": {
+            "type": "Nonprofit",
+            "year_founded": 2005,
+            "country": "Switzerland"
+        },
+        "Abercrombie & Fitch": {
+            "type": "Industry",
+            "year_founded": 1892,
+            "country": "United States"
+        },
+        "AATCC": {
+            "type": "Nonprofit",
+            "year_founded": 1921,
+            "country": "United States"
+        },
+        "AB Lindex": {
+            "type": "Industry",
+            "year_founded": 1954,
+            "country": "Sweden"
+        },
+        "Apparel Impact Institute": {
+            "type": "Nonprofit",
+            "year_founded": 2017,
+            "country": "United States"
+        },
+        "ARMEDANGELS": {
+            "type": "Industry",
+            "year_founded": 2007,
+            "country": "Germany"
+        },
+        "Aid by Trade Foundation": {
+            "type": "Nonprofit",
+            "year_founded": 2005,
+            "country": "Germany"
+        },
+        "AGI Denim": {
+            "type": "Industry",
+            "year_founded": 1993,
+            "country": "Pakistan"
+        },
+        "Bremen Cotton Exchange": {
+            "type": "Nonprofit",
+            "year_founded": 1875,
+            "country": "Germany"
+        },
+        "Acne Studios": {
+            "type": "Industry",
+            "year_founded": 1996,
+            "country": "Sweden"
+        },
+        "Accelerating Circularity": {
+            "type": "Nonprofit",
+            "year_founded": 2020,
+            "country": "United States"
+        },
+        "AllSaints Retail Ltd": {
+            "type": "Industry",
+            "year_founded": 1994,
+            "country": "United Kingdom"
+        },
+        "ABOUT YOU": {
+            "type": "Industry",
+            "year_founded": 2014,
+            "country": "Germany"
+        },
+        "American Sustainable Business Council": {
+            "type": "Nonprofit",
+            "year_founded": 2009,
+            "country": "United States"
+        },
+        "ABRAPA": {
+            "type": "Nonprofit",
+            "year_founded": 1999,
+            "country": "Brazil"
+        },
     }
     return mock_node_attributes
+
 
 def build_graph(relationships: list) -> nx.Graph:
     """Build a NetworkX graph from relationships.
@@ -228,31 +479,36 @@ def build_graph(relationships: list) -> nx.Graph:
     """
     G = nx.Graph()
     node_attributes = get_node_attributes()
-    
+
     edge_info_map = {}
-    
+
     for rel in relationships:
         source = rel["source"].strip() if rel["source"] else rel["source"]
         target = rel["target"].strip() if rel["target"] else rel["target"]
         edge_key = tuple(sorted([source, target]))
         rel_type = rel["type"]
-        
+
         if edge_key not in edge_info_map:
             edge_info_map[edge_key] = {"types": set()}
         edge_info_map[edge_key]["types"].add(rel_type)
-    
+
     for (source, target), info in edge_info_map.items():
         if len(info["types"]) > 1:
             edge_type = "Multiple"
         else:
             edge_type = list(info["types"])[0]
         G.add_edge(source, target, type=edge_type)
-    
+
     for node in G.nodes():
         trimmed_node = node.strip() if node else node
-        attrs = node_attributes.get(trimmed_node, {"type": "Unknown", "year_founded": 2000, "country": "USA"})
+        attrs = node_attributes.get(trimmed_node, {
+            "type": "Unknown",
+            "year_founded": 2000,
+            "country": "USA"
+        })
         G.nodes[node].update(attrs)
     return G
+
 
 def get_communities(G: nx.Graph) -> dict:
     """Get community assignments for each node."""
@@ -269,6 +525,7 @@ def get_communities(G: nx.Graph) -> dict:
     except:
         return {n: 0 for n in G.nodes()}
 
+
 def generate_community_colors(node_community: dict) -> dict:
     """Generate visually distinct colors for communities based on their size.
     
@@ -280,26 +537,30 @@ def generate_community_colors(node_community: dict) -> dict:
     """
     if not node_community:
         return {}
-    
+
     community_sizes = {}
     for node, comm_id in node_community.items():
         community_sizes[comm_id] = community_sizes.get(comm_id, 0) + 1
-    
-    sorted_by_size = sorted(community_sizes.items(), key=lambda x: x[1], reverse=True)
-    
+
+    sorted_by_size = sorted(community_sizes.items(),
+                            key=lambda x: x[1],
+                            reverse=True)
+
     vibrant_colors = [
-        "#3B82F6",
-        "#DC2626",
-        "#16A34A",
-        "#9333EA",
-        "#0891B2",
-        "#EA580C",
-        "#4F46E5",
-        "#DB2777",
-        "#FACC15",
-        "#2563EB",
+        "#0072B2",
+        "#CC79A7",
+        "#F0E442",
+        "#E69F00",
+        "#CC3D3D",
+        "#009E73",
+        "#C87832",
+        "#9269c2",
+        "#78C49C",
+        "#B982B9",
+        "#B6B6B6",
+        "#6FAED6", 
     ]
-    
+
     neutral_colors = [
         "#8B7355",
         "#A0522D",
@@ -322,10 +583,10 @@ def generate_community_colors(node_community: dict) -> dict:
         "#857B6F",
         "#B5A898",
     ]
-    
+
     community_colors = {}
     used_colors = set()
-    
+
     for rank, (comm_id, size) in enumerate(sorted_by_size):
         if comm_id == 0:
             color = vibrant_colors[0]
@@ -355,13 +616,14 @@ def generate_community_colors(node_community: dict) -> dict:
                 val = 0.6 + (rank % 2) * 0.1
                 rgb = colorsys.hsv_to_rgb(hue, sat, val)
                 community_colors[comm_id] = to_hex(rgb)
-    
+
     return community_colors
+
 
 def compute_network_metrics(G: nx.Graph) -> dict:
     """Compute network-level metrics."""
     n = G.number_of_nodes()
-    
+
     if n == 0:
         return {
             "density": 0,
@@ -372,9 +634,9 @@ def compute_network_metrics(G: nx.Graph) -> dict:
             "numNodes": 0,
             "numEdges": 0,
         }
-    
+
     density = nx.density(G)
-    
+
     degrees = dict(G.degree())
     max_degree = max(degrees.values()) if degrees else 0
     if n > 2:
@@ -382,7 +644,7 @@ def compute_network_metrics(G: nx.Graph) -> dict:
         centralization = sum_diff / ((n - 1) * (n - 2))
     else:
         centralization = 0
-    
+
     try:
         communities_gen = community.greedy_modularity_communities(G)
         communities_list = list(communities_gen)
@@ -392,9 +654,9 @@ def compute_network_metrics(G: nx.Graph) -> dict:
         communities_list = []
         modularity = 0
         num_communities = 0
-    
+
     num_components = nx.number_connected_components(G)
-    
+
     return {
         "density": density,
         "centralization": centralization,
@@ -405,89 +667,116 @@ def compute_network_metrics(G: nx.Graph) -> dict:
         "numEdges": G.number_of_edges(),
     }
 
+
 def compute_node_metrics(G: nx.Graph) -> list:
     """Compute node-level centrality metrics."""
     if G.number_of_nodes() == 0:
         return []
-    
+
     degree_cent = nx.degree_centrality(G)
-    
+
     try:
         closeness_cent = nx.closeness_centrality(G)
     except:
         closeness_cent = {n: 0 for n in G.nodes()}
-    
+
     try:
         betweenness_cent = nx.betweenness_centrality(G)
     except:
         betweenness_cent = {n: 0 for n in G.nodes()}
-    
+
     node_community = get_communities(G)
-    
+
     node_metrics = []
     for node in sorted(G.nodes()):
         node_metrics.append({
-            "node": node,
-            "degreeCentrality": degree_cent.get(node, 0),
-            "closenessCentrality": closeness_cent.get(node, 0),
-            "betweennessCentrality": betweenness_cent.get(node, 0),
-            "community": node_community.get(node, 0) + 1,
+            "node":
+            node,
+            "degreeCentrality":
+            degree_cent.get(node, 0),
+            "closenessCentrality":
+            closeness_cent.get(node, 0),
+            "betweennessCentrality":
+            betweenness_cent.get(node, 0),
+            "community":
+            node_community.get(node, 0) + 1,
         })
-    
+
     node_metrics.sort(key=lambda x: x["degreeCentrality"], reverse=True)
-    
+
     return node_metrics
 
-def analyze_network(sector: str, year_start: int, year_end: int, edge_types: list = None) -> dict:
+
+def analyze_network(sector: str,
+                    year_start: int,
+                    year_end: int,
+                    edge_types: list = None) -> dict:
     """Main analysis function."""
-    relationships = fetch_relationships(sector, year_start, year_end, edge_types)
+    relationships = fetch_relationships(sector, year_start, year_end,
+                                        edge_types)
     G = build_graph(relationships)
-    
+
     network_metrics = compute_network_metrics(G)
     node_metrics = compute_node_metrics(G)
-    
+
     return {
         "networkLevel": network_metrics,
         "nodeLevel": node_metrics,
     }
 
-def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "type", grey_international: bool = False, edge_types: list = None) -> bytes:
+
+def render_graph(sector: str,
+                 year_start: int,
+                 year_end: int,
+                 color_by: str = "type",
+                 grey_international: bool = False,
+                 edge_types: list = None) -> bytes:
     """Render network graph as PNG image with colored nodes."""
     plt.rcParams['font.family'] = 'sans-serif'
     plt.rcParams['font.size'] = 12
-    
-    relationships = fetch_relationships(sector, year_start, year_end, edge_types)
+
+    relationships = fetch_relationships(sector, year_start, year_end,
+                                        edge_types)
     G = build_graph(relationships)
-    
+
     if G.number_of_nodes() == 0:
         fig, ax = plt.subplots(figsize=(10, 8))
-        ax.text(0.5, 0.5, "No data available for selected filters", 
-                ha='center', va='center', fontsize=14, color='gray')
+        ax.text(0.5,
+                0.5,
+                "No data available for selected filters",
+                ha='center',
+                va='center',
+                fontsize=14,
+                color='gray')
         ax.set_xlim(0, 1)
         ax.set_ylim(0, 1)
         ax.axis('off')
-        
+
         buffer = BytesIO()
-        fig.savefig(buffer, format='png', dpi=150, bbox_inches='tight', 
-                    facecolor='white', edgecolor='none')
+        fig.savefig(buffer,
+                    format='png',
+                    dpi=150,
+                    bbox_inches='tight',
+                    facecolor='white',
+                    edgecolor='none')
         plt.close(fig)
         buffer.seek(0)
         return buffer.getvalue()
-    
+
     fig, ax = plt.subplots(figsize=(14, 10))
-    
+
     # Use graphviz sfdp layout algorithm (good for large networks)
     layout_algorithm = "sfdp (Graphviz)"
     pos = pygraphviz_layout(G, prog='sfdp', args=' -GK=2')
-    
+
     node_colors = []
     legend_entries = {}
-    
+
     if color_by == "type":
         for node in G.nodes():
             country = G.nodes[node].get("country", "USA")
             is_international = not is_usa_country(country)
-            
+
             if grey_international and is_international:
                 node_colors.append(INTERNATIONAL_GREY)
             else:
@@ -496,40 +785,42 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
                 node_colors.append(color)
                 if node_type not in legend_entries:
                     legend_entries[node_type] = color
-        
+
         if grey_international:
             legend_entries["International"] = INTERNATIONAL_GREY
-                
+
     elif color_by == "year":
         years = [G.nodes[node].get("year_founded", 2000) for node in G.nodes()]
         min_year = min(years) if years else 1900
         max_year = max(years) if years else 2024
         year_range = max_year - min_year if max_year != min_year else 1
-        
+
         cmap = cm.get_cmap('viridis')
         for node in G.nodes():
             country = G.nodes[node].get("country", "USA")
             is_international = not is_usa_country(country)
-            
+
             if grey_international and is_international:
                 node_colors.append(INTERNATIONAL_GREY)
             else:
                 year = G.nodes[node].get("year_founded", 2000)
                 normalized = (year - min_year) / year_range
                 node_colors.append(cmap(normalized))
-            
-        sm = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(vmin=min_year, vmax=max_year))
+
+        sm = plt.cm.ScalarMappable(cmap=cmap,
+                                   norm=plt.Normalize(vmin=min_year,
+                                                      vmax=max_year))
         sm.set_array([])
         cbar = plt.colorbar(sm, ax=ax, shrink=0.5, label='Year Founded')
-        
+
     elif color_by == "community":
         node_community = get_communities(G)
         community_colors = generate_community_colors(node_community)
-        
+
         for node in G.nodes():
             country = G.nodes[node].get("country", "USA")
             is_international = not is_usa_country(country)
-            
+
             if grey_international and is_international:
                 node_colors.append(INTERNATIONAL_GREY)
             else:
@@ -539,22 +830,22 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
                 comm_label = f"Community {comm + 1}"
                 if comm_label not in legend_entries:
                     legend_entries[comm_label] = color
-        
+
         if grey_international:
             legend_entries["International"] = INTERNATIONAL_GREY
     else:
         node_colors = ["#3B82F6"] * G.number_of_nodes()
-    
+
     # Separate edges into conference (bottom layer) and other (top layer)
     conference_edges = []
     conference_colors = []
     other_edges = []
     other_colors = []
     edge_legend_entries = {}
-    
+
     # In community mode, use neutral gray for all edges
     NEUTRAL_EDGE_GRAY = "#9CA3AF"
-    
+
     for u, v, data in G.edges(data=True):
         edge_type = data.get("type", "Unknown")
         if color_by == "community":
@@ -563,45 +854,70 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
             color = edge_type_colors.get(edge_type, "#CBD5E1")
             if edge_type not in edge_legend_entries:
                 edge_legend_entries[edge_type] = color
-        
+
         if edge_type == "Conference":
             conference_edges.append((u, v))
             conference_colors.append(color)
         else:
             other_edges.append((u, v))
             other_colors.append(color)
-    
+
     # Draw conference edges first (bottom layer)
     if conference_edges:
-        nx.draw_networkx_edges(G, pos, ax=ax, edgelist=conference_edges, 
-                               edge_color=conference_colors, width=1.5, alpha=0.8)
-    
+        nx.draw_networkx_edges(G,
+                               pos,
+                               ax=ax,
+                               edgelist=conference_edges,
+                               edge_color=conference_colors,
+                               width=1.5,
+                               alpha=0.8)
+
     # Draw non-conference edges second (top layer) with full opacity
     if other_edges:
-        nx.draw_networkx_edges(G, pos, ax=ax, edgelist=other_edges, 
-                               edge_color=other_colors, width=1.5, alpha=1.0)
-    
-    nx.draw_networkx_nodes(G, pos, ax=ax, node_color=node_colors, node_size=200, 
-                           edgecolors='white', linewidths=1)
-    
+        nx.draw_networkx_edges(G,
+                               pos,
+                               ax=ax,
+                               edgelist=other_edges,
+                               edge_color=other_colors,
+                               width=1.5,
+                               alpha=1.0)
+
+    nx.draw_networkx_nodes(G,
+                           pos,
+                           ax=ax,
+                           node_color=node_colors,
+                           node_size=200,
+                           edgecolors='white',
+                           linewidths=1)
+
     legend_handles = []
-    
+
     if legend_entries and color_by != "year":
         if color_by == "community":
-            sorted_entries = sorted(legend_entries.items(), 
-                                   key=lambda x: int(x[0].replace("Community ", "")) if x[0].startswith("Community ") else 999)
+            sorted_entries = sorted(
+                legend_entries.items(),
+                key=lambda x: int(x[0].replace("Community ", ""))
+                if x[0].startswith("Community ") else 999)
         else:
             sorted_entries = legend_entries.items()
-        legend_handles.extend([plt.Line2D([0], [0], marker='o', color='w', 
-                                      markerfacecolor=color, markersize=8, label=label)
-                          for label, color in sorted_entries])
-    
+        legend_handles.extend([
+            plt.Line2D([0], [0],
+                       marker='o',
+                       color='w',
+                       markerfacecolor=color,
+                       markersize=8,
+                       label=label) for label, color in sorted_entries
+        ])
+
     if edge_legend_entries and color_by != "community":
         legend_handles.append(plt.Line2D([0], [0], color='none', label=''))
-        legend_handles.append(plt.Line2D([0], [0], color='none', label='Edge Types:'))
-        legend_handles.extend([plt.Line2D([0], [0], color=color, linewidth=2, label=label)
-                          for label, color in edge_legend_entries.items()])
-    
+        legend_handles.append(
+            plt.Line2D([0], [0], color='none', label='Edge Types:'))
+        legend_handles.extend([
+            plt.Line2D([0], [0], color=color, linewidth=2, label=label)
+            for label, color in edge_legend_entries.items()
+        ])
+
     sector_title = sector.replace("-", " ").title()
     intl_suffix = " (International: Grey)" if grey_international else ""
     num_nodes = G.number_of_nodes()
@@ -609,28 +925,52 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
     title_text = f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}\nNodes: {num_nodes}  |  Edges: {num_edges}"
     ax.set_title(title_text, fontsize=16, fontweight='bold', pad=20)
     ax.axis('off')
-    
-    ax.text(0.98, 0.02, f"Layout: {layout_algorithm}", 
-            transform=ax.transAxes, fontsize=12,
-            verticalalignment='bottom', horizontalalignment='right',
-            color='gray', style='italic',
-            bbox=dict(boxstyle='round,pad=0.3', facecolor='white', alpha=0.7, edgecolor='none'))
-    
+
+    ax.text(0.98,
+            0.02,
+            f"Layout: {layout_algorithm}",
+            transform=ax.transAxes,
+            fontsize=12,
+            verticalalignment='bottom',
+            horizontalalignment='right',
+            color='gray',
+            style='italic',
+            bbox=dict(boxstyle='round,pad=0.3',
+                      facecolor='white',
+                      alpha=0.7,
+                      edgecolor='none'))
+
     plt.tight_layout()
-    
+
     if legend_handles:
-        fig.legend(handles=legend_handles, loc='upper left', 
-                   bbox_to_anchor=(0.01, 0.965), bbox_transform=fig.transFigure,
-                   framealpha=0.5, fontsize=10, prop={'size': 10})
-    
+        fig.legend(handles=legend_handles,
+                   loc='upper left',
+                   bbox_to_anchor=(0.01, 0.965),
+                   bbox_transform=fig.transFigure,
+                   framealpha=0.5,
+                   fontsize=10,
+                   prop={'size': 10})
+
     buffer = BytesIO()
-    fig.savefig(buffer, format='png', dpi=150, bbox_inches='tight', 
-                facecolor='white', edgecolor='none')
+    fig.savefig(buffer,
+                format='png',
+                dpi=150,
+                bbox_inches='tight',
+                facecolor='white',
+                edgecolor='none')
     plt.close(fig)
     buffer.seek(0)
     return buffer.getvalue()
 
-def render_base_network(sector: str, year_start: int, year_end: int, color_by: str = "type", grey_international: bool = False, edge_types: list = None, include_legend: bool = True, include_rank_labels: bool = False) -> tuple:
+
+def render_base_network(sector: str,
+                        year_start: int,
+                        year_end: int,
+                        color_by: str = "type",
+                        grey_international: bool = False,
+                        edge_types: list = None,
+                        include_legend: bool = True,
+                        include_rank_labels: bool = False) -> tuple:
     """Render base network graph, returning PNG bytes and metadata.
     
     Args:
@@ -639,26 +979,27 @@ def render_base_network(sector: str, year_start: int, year_end: int, color_by: s
     """
     plt.rcParams['font.family'] = 'sans-serif'
     plt.rcParams['font.size'] = 12
-    
-    relationships = fetch_relationships(sector, year_start, year_end, edge_types)
+
+    relationships = fetch_relationships(sector, year_start, year_end,
+                                        edge_types)
     G = build_graph(relationships)
-    
+
     if G.number_of_nodes() == 0:
         return None, None, None, None, None
-    
+
     fig, ax = plt.subplots(figsize=(14, 10))
-    
+
     layout_algorithm = "sfdp (Graphviz)"
     pos = pygraphviz_layout(G, prog='sfdp', args=' -GK=2')
-    
+
     node_colors = []
     legend_entries = {}
-    
+
     if color_by == "type":
         for node in G.nodes():
             country = G.nodes[node].get("country", "USA")
             is_international = not is_usa_country(country)
-            
+
             if grey_international and is_international:
                 node_colors.append(INTERNATIONAL_GREY)
             else:
@@ -667,40 +1008,42 @@ def render_base_network(sector: str, year_start: int, year_end: int, color_by: s
                 node_colors.append(color)
                 if node_type not in legend_entries:
                     legend_entries[node_type] = color
-        
+
         if grey_international:
             legend_entries["International"] = INTERNATIONAL_GREY
-                
+
     elif color_by == "year":
         years = [G.nodes[node].get("year_founded", 2000) for node in G.nodes()]
         min_year = min(years) if years else 1900
         max_year = max(years) if years else 2024
         year_range = max_year - min_year if max_year != min_year else 1
-        
+
         cmap = cm.get_cmap('viridis')
         for node in G.nodes():
             country = G.nodes[node].get("country", "USA")
             is_international = not is_usa_country(country)
-            
+
             if grey_international and is_international:
                 node_colors.append(INTERNATIONAL_GREY)
             else:
                 year = G.nodes[node].get("year_founded", 2000)
                 normalized = (year - min_year) / year_range
                 node_colors.append(cmap(normalized))
-            
-        sm = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(vmin=min_year, vmax=max_year))
+
+        sm = plt.cm.ScalarMappable(cmap=cmap,
+                                   norm=plt.Normalize(vmin=min_year,
+                                                      vmax=max_year))
         sm.set_array([])
         cbar = plt.colorbar(sm, ax=ax, shrink=0.5, label='Year Founded')
-        
+
     elif color_by == "community":
         node_community = get_communities(G)
         community_colors = generate_community_colors(node_community)
-        
+
         for node in G.nodes():
             country = G.nodes[node].get("country", "USA")
             is_international = not is_usa_country(country)
-            
+
             if grey_international and is_international:
                 node_colors.append(INTERNATIONAL_GREY)
             else:
@@ -710,21 +1053,21 @@ def render_base_network(sector: str, year_start: int, year_end: int, color_by: s
                 comm_label = f"Community {comm + 1}"
                 if comm_label not in legend_entries:
                     legend_entries[comm_label] = color
-        
+
         if grey_international:
             legend_entries["International"] = INTERNATIONAL_GREY
     else:
         node_colors = ["#3B82F6"] * G.number_of_nodes()
-    
+
     conference_edges = []
     conference_colors = []
     other_edges = []
     other_colors = []
     edge_legend_entries = {}
-    
+
     # In community mode, use neutral gray for all edges
     NEUTRAL_EDGE_GRAY = "#9CA3AF"
-    
+
     for u, v, data in G.edges(data=True):
         edge_type = data.get("type", "Unknown")
         if color_by == "community":
@@ -733,55 +1076,80 @@ def render_base_network(sector: str, year_start: int, year_end: int, color_by: s
             color = edge_type_colors.get(edge_type, "#CBD5E1")
             if edge_type not in edge_legend_entries:
                 edge_legend_entries[edge_type] = color
-        
+
         if edge_type == "Conference":
             conference_edges.append((u, v))
             conference_colors.append(color)
         else:
             other_edges.append((u, v))
             other_colors.append(color)
-    
+
     if conference_edges:
-        nx.draw_networkx_edges(G, pos, ax=ax, edgelist=conference_edges, 
-                               edge_color=conference_colors, width=1.5, alpha=0.8)
-    
+        nx.draw_networkx_edges(G,
+                               pos,
+                               ax=ax,
+                               edgelist=conference_edges,
+                               edge_color=conference_colors,
+                               width=1.5,
+                               alpha=0.8)
+
     if other_edges:
-        nx.draw_networkx_edges(G, pos, ax=ax, edgelist=other_edges, 
-                               edge_color=other_colors, width=1.5, alpha=1.0)
-    
-    nx.draw_networkx_nodes(G, pos, ax=ax, node_color=node_colors, node_size=200, 
-                           edgecolors='white', linewidths=1)
-    
+        nx.draw_networkx_edges(G,
+                               pos,
+                               ax=ax,
+                               edgelist=other_edges,
+                               edge_color=other_colors,
+                               width=1.5,
+                               alpha=1.0)
+
+    nx.draw_networkx_nodes(G,
+                           pos,
+                           ax=ax,
+                           node_color=node_colors,
+                           node_size=200,
+                           edgecolors='white',
+                           linewidths=1)
+
     network_metrics = compute_network_metrics(G)
     try:
         closeness_cent = nx.closeness_centrality(G)
     except:
         closeness_cent = {n: 0 for n in G.nodes()}
-    sorted_closeness = sorted(closeness_cent.items(), key=lambda x: x[1], reverse=True)[:15]
-    
+    sorted_closeness = sorted(closeness_cent.items(),
+                              key=lambda x: x[1],
+                              reverse=True)[:15]
+
     if include_rank_labels:
-        top15_nodes = {node: rank+1 for rank, (node, _) in enumerate(sorted_closeness)}
-        
+        top15_nodes = {
+            node: rank + 1
+            for rank, (node, _) in enumerate(sorted_closeness)
+        }
+
         xlim = ax.get_xlim()
         ylim = ax.get_ylim()
         x_range = xlim[1] - xlim[0]
         label_radius = x_range * 0.03
-        
+
         label_positions = {}
         for node, rank in top15_nodes.items():
             if node in pos:
                 x, y = pos[node]
-                label_positions[rank] = {'x': x, 'y': y, 'node_x': x, 'node_y': y}
-        
+                label_positions[rank] = {
+                    'x': x,
+                    'y': y,
+                    'node_x': x,
+                    'node_y': y
+                }
+
         for iteration in range(10):
             ranks = sorted(label_positions.keys())
             for i, rank1 in enumerate(ranks):
-                for rank2 in ranks[i+1:]:
+                for rank2 in ranks[i + 1:]:
                     pos1 = label_positions[rank1]
                     pos2 = label_positions[rank2]
                     dx = pos2['x'] - pos1['x']
                     dy = pos2['y'] - pos1['y']
-                    dist = math.sqrt(dx*dx + dy*dy)
+                    dist = math.sqrt(dx * dx + dy * dy)
                     min_dist = label_radius * 2.5
                     if dist < min_dist and dist > 0:
                         overlap = min_dist - dist
@@ -791,25 +1159,43 @@ def render_base_network(sector: str, year_start: int, year_end: int, color_by: s
                         label_positions[rank2]['y'] += push_y
                     elif dist == 0:
                         label_positions[rank2]['x'] += label_radius * 2
-        
+
         for rank, lpos in label_positions.items():
             dx = lpos['x'] - lpos['node_x']
             dy = lpos['y'] - lpos['node_y']
-            moved_dist = math.sqrt(dx*dx + dy*dy)
-            
+            moved_dist = math.sqrt(dx * dx + dy * dy)
+
             if moved_dist > label_radius * 0.5:
-                ax.annotate(str(rank), 
-                           xy=(lpos['node_x'], lpos['node_y']), 
-                           xytext=(lpos['x'], lpos['y']),
-                           fontsize=12, fontweight='bold', ha='center', va='center', color='black',
-                           bbox=dict(boxstyle='circle,pad=0.3', facecolor='white', edgecolor='black', linewidth=1.5),
-                           arrowprops=dict(arrowstyle='-', color='black', linewidth=1, shrinkA=0, shrinkB=5))
+                ax.annotate(str(rank),
+                            xy=(lpos['node_x'], lpos['node_y']),
+                            xytext=(lpos['x'], lpos['y']),
+                            fontsize=12,
+                            fontweight='bold',
+                            ha='center',
+                            va='center',
+                            color='black',
+                            bbox=dict(boxstyle='circle,pad=0.3',
+                                      facecolor='white',
+                                      edgecolor='black',
+                                      linewidth=1.5),
+                            arrowprops=dict(arrowstyle='-',
+                                            color='black',
+                                            linewidth=1,
+                                            shrinkA=0,
+                                            shrinkB=5))
             else:
-                ax.annotate(str(rank), 
-                           xy=(lpos['node_x'], lpos['node_y']), 
-                           fontsize=12, fontweight='bold', ha='center', va='center', color='black',
-                           bbox=dict(boxstyle='circle,pad=0.3', facecolor='white', edgecolor='black', linewidth=1.5))
-    
+                ax.annotate(str(rank),
+                            xy=(lpos['node_x'], lpos['node_y']),
+                            fontsize=12,
+                            fontweight='bold',
+                            ha='center',
+                            va='center',
+                            color='black',
+                            bbox=dict(boxstyle='circle,pad=0.3',
+                                      facecolor='white',
+                                      edgecolor='black',
+                                      linewidth=1.5))
+
     sector_title = sector.replace("-", " ").title()
     intl_suffix = " (International: Grey)" if grey_international else ""
     num_nodes = G.number_of_nodes()
@@ -817,80 +1203,337 @@ def render_base_network(sector: str, year_start: int, year_end: int, color_by: s
     title_text = f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}\nNodes: {num_nodes}  |  Edges: {num_edges}"
     ax.set_title(title_text, fontsize=16, fontweight='bold', pad=20)
     ax.axis('off')
-    
+
     if include_legend:
         legend_handles = []
         if color_by == "community":
-            sorted_node_entries = sorted(legend_entries.items(), 
-                                        key=lambda x: int(x[0].replace("Community ", "")) if x[0].startswith("Community ") else 999)
+            sorted_node_entries = sorted(
+                legend_entries.items(),
+                key=lambda x: int(x[0].replace("Community ", ""))
+                if x[0].startswith("Community ") else 999)
         else:
             sorted_node_entries = sorted(legend_entries.items())
         for node_type, color in sorted_node_entries:
-            legend_handles.append(plt.scatter([], [], c=color, s=100, label=node_type, edgecolors='white'))
+            legend_handles.append(
+                plt.scatter([], [],
+                            c=color,
+                            s=100,
+                            label=node_type,
+                            edgecolors='white'))
         if color_by != "community":
             for edge_type, color in sorted(edge_legend_entries.items()):
-                legend_handles.append(plt.Line2D([0], [0], color=color, linewidth=2, label=f"Edge: {edge_type}"))
-        if legend_handles:
-            ax.legend(handles=legend_handles, loc='upper left', 
-                     bbox_to_anchor=(0.0, 0.98), framealpha=0.5, fontsize=10, prop={'size': 10})
-    
-    ax.text(0.98, 0.02, f"Layout: {layout_algorithm}", 
-            transform=ax.transAxes, fontsize=12,
-            verticalalignment='bottom', horizontalalignment='right',
-            color='gray', style='italic',
-            bbox=dict(boxstyle='round,pad=0.3', facecolor='white', alpha=0.7, edgecolor='none'))
-    
+                legend_handles.append(
+                    plt.Line2D([0], [0],
+                               color=color,
+                               linewidth=2,
+                               label=f"Edge: {edge_type}"))
+        if include_legend and legend_handles:
+            ax.legend(handles=legend_handles,
+                      loc='upper left',
+                      bbox_to_anchor=(0.0, 0.98),
+                      framealpha=0.5,
+                      fontsize=10,
+                      prop={'size': 10})
+
+    ax.text(0.98,
+            0.02,
+            f"Layout: {layout_algorithm}",
+            transform=ax.transAxes,
+            fontsize=12,
+            verticalalignment='bottom',
+            horizontalalignment='right',
+            color='gray',
+            style='italic',
+            bbox=dict(boxstyle='round,pad=0.3',
+                      facecolor='white',
+                      alpha=0.7,
+                      edgecolor='none'))
+
     plt.tight_layout()
-    
+
     buffer = BytesIO()
-    fig.savefig(buffer, format='png', dpi=150, bbox_inches='tight', 
-                facecolor='white', edgecolor='none')
+    fig.savefig(buffer,
+                format='png',
+                dpi=150,
+                bbox_inches='tight',
+                facecolor='white',
+                edgecolor='none')
     plt.close(fig)
     buffer.seek(0)
-    
+
     node_type_counts = {}
     for n in G.nodes():
         ntype = G.nodes[n].get("type", "Unknown")
         node_type_counts[ntype] = node_type_counts.get(ntype, 0) + 1
-    
+
     edge_type_counts = {}
     for u, v, data in G.edges(data=True):
         etype = data.get("type", "Unknown")
         edge_type_counts[etype] = edge_type_counts.get(etype, 0) + 1
-    
-    return buffer.getvalue(), network_metrics, sorted_closeness, node_type_counts, edge_type_counts
 
-def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by: str = "type", grey_international: bool = False, edge_types: list = None) -> bytes:
+    return buffer.getvalue(
+    ), network_metrics, sorted_closeness, node_type_counts, edge_type_counts
+
+
+def render_graph_enhanced(sector: str,
+                          year_start: int,
+                          year_end: int,
+                          color_by: str = "type",
+                          grey_international: bool = False,
+                          edge_types: list = None) -> bytes:
     """Render network graph as PNG image with top 15 closeness centrality, network metrics, and type counts with colors.
     
     Uses composite approach: renders base network first, then embeds it in a taller canvas with info panel below.
     """
     import matplotlib.image as mpimg
+
+    base_png, network_metrics, sorted_closeness, node_type_counts, edge_type_counts = render_base_network(
+        sector,
+        year_start,
+        year_end,
+        color_by,
+        grey_international,
+        edge_types,
+        include_legend=False,
+        include_rank_labels=True)
+
+    if base_png is None:
+        fig, ax = plt.subplots(figsize=(10, 8))
+        ax.text(0.5,
+                0.5,
+                "No data available for selected filters",
+                ha='center',
+                va='center',
+                fontsize=14,
+                color='gray')
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+        ax.axis('off')
+
+        buffer = BytesIO()
+        fig.savefig(buffer,
+                    format='png',
+                    dpi=150,
+                    bbox_inches='tight',
+                    facecolor='white',
+                    edgecolor='none')
+        plt.close(fig)
+        buffer.seek(0)
+        return buffer.getvalue()
+
+    base_img = mpimg.imread(BytesIO(base_png))
+    img_height, img_width = base_img.shape[:2]
+
+    info_height_ratio = 0.22
+    total_height = img_height * (1 + info_height_ratio)
+
+    fig = plt.figure(figsize=(14, 10 * (1 + info_height_ratio)), dpi=150)
+
+    gs = GridSpec(2,
+                  1,
+                  figure=fig,
+                  height_ratios=[1, info_height_ratio],
+                  hspace=0.02)
+
+    img_ax = fig.add_subplot(gs[0])
+    img_ax.imshow(base_img)
+    img_ax.axis('off')
+
+    network_metrics_text = (
+        "Network Metrics\n"
+        "─────────────────\n"
+        f"Density: {network_metrics['density']:.4f}\n"
+        f"Centralization: {network_metrics['centralization']:.4f}\n"
+        f"Modularity: {network_metrics['modularity']:.4f}\n"
+        f"Communities: {network_metrics['numCommunities']}\n"
+        f"Components: {network_metrics['numComponents']}")
+    img_ax.text(0.98,
+                0.55,
+                network_metrics_text,
+                transform=img_ax.transAxes,
+                fontsize=10,
+                verticalalignment='center',
+                horizontalalignment='right',
+                color='#1e293b',
+                fontweight='normal',
+                bbox=dict(boxstyle='round,pad=0.5',
+                          facecolor='white',
+                          alpha=0.85,
+                          edgecolor='#e2e8f0'))
+
+    info_ax = fig.add_subplot(gs[1])
+    info_ax.axis('off')
+    info_ax.set_xlim(0, 1)
+    info_ax.set_ylim(0, 1)
+
+    info_ax.text(0.02,
+                 0.95,
+                 'Top 15 Organizations by Closeness Centrality',
+                 transform=info_ax.transAxes,
+                 fontsize=11,
+                 fontweight='bold',
+                 color='#1e293b')
+    info_ax.plot([0.02, 0.48], [0.88, 0.88],
+                 color='#94a3b8',
+                 linewidth=1,
+                 transform=info_ax.transAxes)
+
+    for i, (node, score) in enumerate(sorted_closeness[:8]):
+        y_pos = 0.78 - (i * 0.095)
+        info_ax.text(0.02,
+                     y_pos,
+                     f"{i+1}. {node[:30]}{'...' if len(node) > 30 else ''}",
+                     transform=info_ax.transAxes,
+                     fontsize=9,
+                     color='#334155')
+
+    for i, (node, score) in enumerate(sorted_closeness[8:15]):
+        y_pos = 0.78 - (i * 0.095)
+        info_ax.text(0.26,
+                     y_pos,
+                     f"{i+9}. {node[:30]}{'...' if len(node) > 30 else ''}",
+                     transform=info_ax.transAxes,
+                     fontsize=9,
+                     color='#334155')
+
+    info_ax.text(0.52,
+                 0.95,
+                 'Type Legend',
+                 transform=info_ax.transAxes,
+                 fontsize=11,
+                 fontweight='bold',
+                 color='#1e293b')
+    info_ax.plot([0.52, 0.98], [0.88, 0.88],
+                 color='#94a3b8',
+                 linewidth=1,
+                 transform=info_ax.transAxes)
+
+    info_ax.text(0.52,
+                 0.75,
+                 'Organizations:',
+                 transform=info_ax.transAxes,
+                 fontsize=9,
+                 fontweight='bold',
+                 color='#475569')
+    y_offset = 0.65
+    for ntype, count in sorted(node_type_counts.items(), key=lambda x: -x[1]):
+        color = type_colors.get(ntype, type_colors["Unknown"])
+        info_ax.plot(0.52,
+                     y_offset,
+                     'o',
+                     color=color,
+                     markersize=6,
+                     transform=info_ax.transAxes)
+        info_ax.text(0.54,
+                     y_offset,
+                     f"{ntype}: {count}",
+                     transform=info_ax.transAxes,
+                     fontsize=9,
+                     color='#334155',
+                     va='center')
+        y_offset -= 0.11
+
+    info_ax.text(0.75,
+                 0.75,
+                 'Relationships:',
+                 transform=info_ax.transAxes,
+                 fontsize=9,
+                 fontweight='bold',
+                 color='#475569')
+    y_offset = 0.65
+    for etype, count in sorted(edge_type_counts.items(), key=lambda x: -x[1]):
+        color = edge_type_colors.get(etype, "#CBD5E1")
+        info_ax.plot([0.75, 0.78], [y_offset, y_offset],
+                     color=color,
+                     linewidth=3,
+                     transform=info_ax.transAxes)
+        info_ax.text(0.79,
+                     y_offset,
+                     f"{etype}: {count}",
+                     transform=info_ax.transAxes,
+                     fontsize=9,
+                     color='#334155',
+                     va='center')
+        y_offset -= 0.11
+
+    buffer = BytesIO()
+    fig.savefig(buffer,
+                format='png',
+                dpi=150,
+                bbox_inches='tight',
+                facecolor='white',
+                edgecolor='none')
+    plt.close(fig)
+    buffer.seek(0)
+    return buffer.getvalue()
+
+
+def render_graph_enhanced_community(sector: str,
+                                     year_start: int,
+                                     year_end: int,
+                                     grey_international: bool = False,
+                                     edge_types: list = None) -> bytes:
+    """Render community graph V2 with top 5 organizations per community at bottom.
+    
+    This version:
+    - No node labels on the graph
+    - No legend on the graph  
+    - Bottom panel shows top 5 orgs per community, color-coded by community color
+    """
+    import matplotlib.image as mpimg
     
     base_png, network_metrics, sorted_closeness, node_type_counts, edge_type_counts = render_base_network(
-        sector, year_start, year_end, color_by, grey_international, edge_types, include_legend=False, include_rank_labels=True
-    )
+        sector,
+        year_start,
+        year_end,
+        color_by="community",
+        grey_international=grey_international,
+        edge_types=edge_types,
+        include_legend=False,
+        include_rank_labels=False)
     
     if base_png is None:
         fig, ax = plt.subplots(figsize=(10, 8))
-        ax.text(0.5, 0.5, "No data available for selected filters", 
+        ax.text(0.5, 0.5, "No data available for selected filters",
                 ha='center', va='center', fontsize=14, color='gray')
         ax.set_xlim(0, 1)
         ax.set_ylim(0, 1)
         ax.axis('off')
         
         buffer = BytesIO()
-        fig.savefig(buffer, format='png', dpi=150, bbox_inches='tight', 
+        fig.savefig(buffer, format='png', dpi=150, bbox_inches='tight',
                     facecolor='white', edgecolor='none')
         plt.close(fig)
         buffer.seek(0)
         return buffer.getvalue()
     
-    base_img = mpimg.imread(BytesIO(base_png))
-    img_height, img_width = base_img.shape[:2]
+    relationships = fetch_relationships(sector, year_start, year_end, edge_types)
+    G = build_graph(relationships)
+    node_community = get_communities(G)
+    community_colors = generate_community_colors(node_community)
     
-    info_height_ratio = 0.22
-    total_height = img_height * (1 + info_height_ratio)
+    degree_centrality = nx.degree_centrality(G)
+    
+    communities_orgs = {}
+    for node, comm_id in node_community.items():
+        if comm_id not in communities_orgs:
+            communities_orgs[comm_id] = []
+        communities_orgs[comm_id].append((node, degree_centrality.get(node, 0)))
+    
+    for comm_id in communities_orgs:
+        communities_orgs[comm_id] = sorted(communities_orgs[comm_id], 
+                                            key=lambda x: x[1], reverse=True)[:5]
+    
+    community_sizes = {}
+    for comm_id in communities_orgs:
+        community_sizes[comm_id] = len([n for n, c in node_community.items() if c == comm_id])
+    
+    sorted_communities = sorted(community_sizes.items(), key=lambda x: x[1], reverse=True)
+    
+    base_img = mpimg.imread(BytesIO(base_png))
+    
+    num_communities = len(sorted_communities)
+    info_height_ratio = 0.30 if num_communities > 6 else 0.25
     
     fig = plt.figure(figsize=(14, 10 * (1 + info_height_ratio)), dpi=150)
     
@@ -900,91 +1543,112 @@ def render_graph_enhanced(sector: str, year_start: int, year_end: int, color_by:
     img_ax.imshow(base_img)
     img_ax.axis('off')
     
-    network_metrics_text = ("Network Metrics\n"
-                           "─────────────────\n"
-                           f"Density: {network_metrics['density']:.4f}\n"
-                           f"Centralization: {network_metrics['centralization']:.4f}\n"
-                           f"Modularity: {network_metrics['modularity']:.4f}\n"
-                           f"Communities: {network_metrics['numCommunities']}\n"
-                           f"Components: {network_metrics['numComponents']}")
-    img_ax.text(0.98, 0.55, network_metrics_text, 
-               transform=img_ax.transAxes, fontsize=10,
-               verticalalignment='center', horizontalalignment='right',
-               color='#1e293b', fontweight='normal',
-               bbox=dict(boxstyle='round,pad=0.5', facecolor='white', alpha=0.85, edgecolor='#e2e8f0'))
+    network_metrics_text = (
+        "Network Metrics\n"
+        "─────────────────\n"
+        f"Density: {network_metrics['density']:.4f}\n"
+        f"Centralization: {network_metrics['centralization']:.4f}\n"
+        f"Modularity: {network_metrics['modularity']:.4f}\n"
+        f"Communities: {network_metrics['numCommunities']}\n"
+        f"Components: {network_metrics['numComponents']}")
+    img_ax.text(0.98, 0.55, network_metrics_text,
+                transform=img_ax.transAxes,
+                fontsize=10,
+                verticalalignment='center',
+                horizontalalignment='right',
+                color='#1e293b',
+                fontweight='normal',
+                bbox=dict(boxstyle='round,pad=0.5',
+                          facecolor='white',
+                          alpha=0.85,
+                          edgecolor='#e2e8f0'))
     
     info_ax = fig.add_subplot(gs[1])
     info_ax.axis('off')
     info_ax.set_xlim(0, 1)
     info_ax.set_ylim(0, 1)
     
-    info_ax.text(0.02, 0.95, 'Top 15 Organizations by Closeness Centrality', 
-                transform=info_ax.transAxes, fontsize=11, fontweight='bold', color='#1e293b')
-    info_ax.plot([0.02, 0.48], [0.88, 0.88], color='#94a3b8', linewidth=1, transform=info_ax.transAxes)
+    info_ax.text(0.5, 0.95, 'Top 5 Organizations by Community (sorted by Degree Centrality)',
+                 transform=info_ax.transAxes,
+                 fontsize=11,
+                 fontweight='bold',
+                 color='#1e293b',
+                 ha='center')
+    info_ax.plot([0.02, 0.98], [0.88, 0.88],
+                 color='#94a3b8',
+                 linewidth=1,
+                 transform=info_ax.transAxes)
     
-    for i, (node, score) in enumerate(sorted_closeness[:8]):
-        y_pos = 0.78 - (i * 0.095)
-        info_ax.text(0.02, y_pos, f"{i+1}. {node[:30]}{'...' if len(node) > 30 else ''}", 
-                    transform=info_ax.transAxes, fontsize=9, color='#334155')
+    max_cols = 4
+    num_rows = (num_communities + max_cols - 1) // max_cols
+    col_width = 0.96 / max_cols
+    row_height = 0.82 / max(num_rows, 1)
     
-    for i, (node, score) in enumerate(sorted_closeness[8:15]):
-        y_pos = 0.78 - (i * 0.095)
-        info_ax.text(0.26, y_pos, f"{i+9}. {node[:30]}{'...' if len(node) > 30 else ''}", 
-                    transform=info_ax.transAxes, fontsize=9, color='#334155')
-    
-    info_ax.text(0.52, 0.95, 'Type Legend', 
-                transform=info_ax.transAxes, fontsize=11, fontweight='bold', color='#1e293b')
-    info_ax.plot([0.52, 0.98], [0.88, 0.88], color='#94a3b8', linewidth=1, transform=info_ax.transAxes)
-    
-    info_ax.text(0.52, 0.75, 'Organizations:', 
-                transform=info_ax.transAxes, fontsize=9, fontweight='bold', color='#475569')
-    y_offset = 0.65
-    for ntype, count in sorted(node_type_counts.items(), key=lambda x: -x[1]):
-        color = type_colors.get(ntype, type_colors["Unknown"])
-        info_ax.plot(0.52, y_offset, 'o', color=color, markersize=6, transform=info_ax.transAxes)
-        info_ax.text(0.54, y_offset, f"{ntype}: {count}", 
-                    transform=info_ax.transAxes, fontsize=9, color='#334155', va='center')
-        y_offset -= 0.11
-    
-    info_ax.text(0.75, 0.75, 'Relationships:', 
-                transform=info_ax.transAxes, fontsize=9, fontweight='bold', color='#475569')
-    y_offset = 0.65
-    for etype, count in sorted(edge_type_counts.items(), key=lambda x: -x[1]):
-        color = edge_type_colors.get(etype, "#CBD5E1")
-        info_ax.plot([0.75, 0.78], [y_offset, y_offset], color=color, linewidth=3, transform=info_ax.transAxes)
-        info_ax.text(0.79, y_offset, f"{etype}: {count}", 
-                    transform=info_ax.transAxes, fontsize=9, color='#334155', va='center')
-        y_offset -= 0.11
+    for idx, (comm_id, size) in enumerate(sorted_communities):
+        col = idx % max_cols
+        row = idx // max_cols
+        
+        x_pos = 0.02 + col * col_width
+        y_pos = 0.80 - row * row_height
+        
+        color = community_colors.get(comm_id, "#3B82F6")
+        
+        info_ax.plot(x_pos, y_pos, 'o', color=color, markersize=10,
+                     transform=info_ax.transAxes)
+        info_ax.text(x_pos + 0.015, y_pos, f"Community {comm_id + 1} ({size} nodes)",
+                     transform=info_ax.transAxes,
+                     fontsize=9,
+                     fontweight='bold',
+                     color=color,
+                     va='center')
+        
+        orgs = communities_orgs.get(comm_id, [])
+        for i, (org_name, degree) in enumerate(orgs):
+            org_y = y_pos - 0.04 - (i * 0.035)
+            display_name = org_name[:28] + '...' if len(org_name) > 28 else org_name
+            info_ax.text(x_pos + 0.015, org_y, f"{i+1}. {display_name}",
+                         transform=info_ax.transAxes,
+                         fontsize=8,
+                         color='#334155',
+                         va='center')
     
     buffer = BytesIO()
-    fig.savefig(buffer, format='png', dpi=150, bbox_inches='tight', 
-                facecolor='white', edgecolor='none')
+    fig.savefig(buffer,
+                format='png',
+                dpi=150,
+                bbox_inches='tight',
+                facecolor='white',
+                edgecolor='none')
     plt.close(fig)
     buffer.seek(0)
     return buffer.getvalue()
 
-def export_to_excel(metrics: dict, sector: str, year_start: int, year_end: int) -> bytes:
+
+def export_to_excel(metrics: dict, sector: str, year_start: int,
+                    year_end: int) -> bytes:
     """Export metrics to Excel file."""
     wb = openpyxl.Workbook()
-    
+
     ws_network = wb.active
     ws_network.title = "Network Metrics"
-    
-    header_fill = PatternFill(start_color="4472C4", end_color="4472C4", fill_type="solid")
+
+    header_fill = PatternFill(start_color="4472C4",
+                              end_color="4472C4",
+                              fill_type="solid")
     header_font = Font(color="FFFFFF", bold=True)
-    
+
     ws_network["A1"] = "Network Analysis Report"
     ws_network["A1"].font = Font(size=14, bold=True)
     ws_network["A2"] = f"Sector: {sector.replace('-', ' ').title()}"
     ws_network["A3"] = f"Time Range: {year_start} - {year_end}"
-    
+
     ws_network["A5"] = "Metric"
     ws_network["B5"] = "Value"
     ws_network["A5"].fill = header_fill
     ws_network["B5"].fill = header_fill
     ws_network["A5"].font = header_font
     ws_network["B5"].font = header_font
-    
+
     network_data = metrics.get("networkLevel", {})
     metrics_map = [
         ("Number of Nodes", network_data.get("numNodes", 0)),
@@ -995,40 +1659,51 @@ def export_to_excel(metrics: dict, sector: str, year_start: int, year_end: int) 
         ("Number of Communities", network_data.get("numCommunities", 0)),
         ("Connected Components", network_data.get("numComponents", 0)),
     ]
-    
+
     for i, (label, value) in enumerate(metrics_map, start=6):
         ws_network[f"A{i}"] = label
-        ws_network[f"B{i}"] = round(value, 6) if isinstance(value, float) else value
-    
+        ws_network[f"B{i}"] = round(value, 6) if isinstance(value,
+                                                            float) else value
+
     ws_network.column_dimensions["A"].width = 25
     ws_network.column_dimensions["B"].width = 15
-    
+
     ws_nodes = wb.create_sheet("Node Metrics")
-    
-    headers = ["Organization", "Degree Centrality", "Closeness Centrality", "Betweenness Centrality", "Community"]
+
+    headers = [
+        "Organization", "Degree Centrality", "Closeness Centrality",
+        "Betweenness Centrality", "Community"
+    ]
     for col, header in enumerate(headers, start=1):
         cell = ws_nodes.cell(row=1, column=col, value=header)
         cell.fill = header_fill
         cell.font = header_font
-    
+
     node_data = metrics.get("nodeLevel", [])
     for row, node in enumerate(node_data, start=2):
         ws_nodes.cell(row=row, column=1, value=node.get("node", ""))
-        ws_nodes.cell(row=row, column=2, value=round(node.get("degreeCentrality", 0), 6))
-        ws_nodes.cell(row=row, column=3, value=round(node.get("closenessCentrality", 0), 6))
-        ws_nodes.cell(row=row, column=4, value=round(node.get("betweennessCentrality", 0), 6))
+        ws_nodes.cell(row=row,
+                      column=2,
+                      value=round(node.get("degreeCentrality", 0), 6))
+        ws_nodes.cell(row=row,
+                      column=3,
+                      value=round(node.get("closenessCentrality", 0), 6))
+        ws_nodes.cell(row=row,
+                      column=4,
+                      value=round(node.get("betweennessCentrality", 0), 6))
         ws_nodes.cell(row=row, column=5, value=node.get("community", 0))
-    
+
     ws_nodes.column_dimensions["A"].width = 30
     ws_nodes.column_dimensions["B"].width = 18
     ws_nodes.column_dimensions["C"].width = 20
     ws_nodes.column_dimensions["D"].width = 22
     ws_nodes.column_dimensions["E"].width = 12
-    
+
     buffer = BytesIO()
     wb.save(buffer)
     buffer.seek(0)
     return buffer.getvalue()
+
 
 def parse_edge_types(edge_types_str: str) -> list:
     """Parse comma-separated edge types string into list."""
@@ -1038,58 +1713,72 @@ def parse_edge_types(edge_types_str: str) -> list:
         return []
     return [t.strip() for t in edge_types_str.split(",") if t.strip()]
 
+
 def main():
     """CLI entry point for testing."""
     if len(sys.argv) < 2:
         print("Usage: python network_analysis.py <command> [args]")
         print("Commands: analyze, export, render, render_enhanced")
         sys.exit(1)
-    
+
     command = sys.argv[1]
-    
+
     if command == "analyze":
         sector = sys.argv[2] if len(sys.argv) > 2 else "e-textiles"
         year_start = int(sys.argv[3]) if len(sys.argv) > 3 else 2018
         year_end = int(sys.argv[4]) if len(sys.argv) > 4 else 2024
-        edge_types = parse_edge_types(sys.argv[5]) if len(sys.argv) > 5 else None
-        
+        edge_types = parse_edge_types(sys.argv[5]) if len(
+            sys.argv) > 5 else None
+
         result = analyze_network(sector, year_start, year_end, edge_types)
         print(json.dumps(result, indent=2))
-    
+
     elif command == "export":
         sector = sys.argv[2] if len(sys.argv) > 2 else "e-textiles"
         year_start = int(sys.argv[3]) if len(sys.argv) > 3 else 2018
         year_end = int(sys.argv[4]) if len(sys.argv) > 4 else 2024
-        
+
         metrics = analyze_network(sector, year_start, year_end)
         excel_data = export_to_excel(metrics, sector, year_start, year_end)
-        
+
         filename = f"network_metrics_{sector}_{year_start}-{year_end}.xlsx"
         with open(filename, "wb") as f:
             f.write(excel_data)
         print(f"Exported to {filename}")
-    
+
     elif command == "render":
         sector = sys.argv[2] if len(sys.argv) > 2 else "e-textiles"
         year_start = int(sys.argv[3]) if len(sys.argv) > 3 else 2018
         year_end = int(sys.argv[4]) if len(sys.argv) > 4 else 2024
         color_by = sys.argv[5] if len(sys.argv) > 5 else "type"
-        grey_international = sys.argv[6].lower() == "true" if len(sys.argv) > 6 else False
-        edge_types = parse_edge_types(sys.argv[7]) if len(sys.argv) > 7 else None
-        
-        png_data = render_graph(sector, year_start, year_end, color_by, grey_international, edge_types)
+        grey_international = sys.argv[6].lower() == "true" if len(
+            sys.argv) > 6 else False
+        edge_types = parse_edge_types(sys.argv[7]) if len(
+            sys.argv) > 7 else None
+
+        png_data = render_graph(sector, year_start, year_end, color_by,
+                                grey_international, edge_types)
         sys.stdout.buffer.write(png_data)
-    
+
     elif command == "render_enhanced":
         sector = sys.argv[2] if len(sys.argv) > 2 else "e-textiles"
         year_start = int(sys.argv[3]) if len(sys.argv) > 3 else 2018
         year_end = int(sys.argv[4]) if len(sys.argv) > 4 else 2024
         color_by = sys.argv[5] if len(sys.argv) > 5 else "type"
-        grey_international = sys.argv[6].lower() == "true" if len(sys.argv) > 6 else False
-        edge_types = parse_edge_types(sys.argv[7]) if len(sys.argv) > 7 else None
-        
-        png_data = render_graph_enhanced(sector, year_start, year_end, color_by, grey_international, edge_types)
+        grey_international = sys.argv[6].lower() == "true" if len(
+            sys.argv) > 6 else False
+        edge_types = parse_edge_types(sys.argv[7]) if len(
+            sys.argv) > 7 else None
+
+        if color_by == "community":
+            png_data = render_graph_enhanced_community(sector, year_start, year_end,
+                                                        grey_international, edge_types)
+        else:
+            png_data = render_graph_enhanced(sector, year_start, year_end,
+                                             color_by, grey_international,
+                                             edge_types)
         sys.stdout.buffer.write(png_data)
+
 
 if __name__ == "__main__":
     main()
