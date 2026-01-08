@@ -269,48 +269,94 @@ def get_communities(G: nx.Graph) -> dict:
     except:
         return {n: 0 for n in G.nodes()}
 
-def generate_distinct_colors(n: int) -> list:
-    """Generate n visually distinct colors with blue first, then mixed order."""
-    from matplotlib.colors import to_hex
-    import colorsys
+def generate_community_colors(node_community: dict) -> dict:
+    """Generate visually distinct colors for communities based on their size.
     
-    if n <= 0:
-        return []
+    Larger communities get vibrant colors (blue, red, green, etc.).
+    Smaller communities get neutral/muted colors (brown, tan, olive, gray, etc.).
+    Community 1 (index 0) always gets blue.
     
-    base_colors = [
+    Returns a dict mapping community_id -> hex color.
+    """
+    if not node_community:
+        return {}
+    
+    community_sizes = {}
+    for node, comm_id in node_community.items():
+        community_sizes[comm_id] = community_sizes.get(comm_id, 0) + 1
+    
+    sorted_by_size = sorted(community_sizes.items(), key=lambda x: x[1], reverse=True)
+    
+    vibrant_colors = [
         "#3B82F6",
-        "#EF4444",
-        "#22C55E",
-        "#F59E0B",
-        "#8B5CF6",
-        "#EC4899",
-        "#06B6D4",
-        "#84CC16",
-        "#F97316",
-        "#6366F1",
-        "#14B8A6",
-        "#A855F7",
-        "#10B981",
-        "#F43F5E",
-        "#0EA5E9",
-        "#FBBF24",
-        "#7C3AED",
-        "#34D399",
-        "#FB7185",
-        "#2DD4BF",
+        "#DC2626",
+        "#16A34A",
+        "#9333EA",
+        "#0891B2",
+        "#EA580C",
+        "#4F46E5",
+        "#DB2777",
+        "#FACC15",
+        "#2563EB",
     ]
     
-    if n <= len(base_colors):
-        return base_colors[:n]
+    neutral_colors = [
+        "#8B7355",
+        "#A0522D",
+        "#8B8378",
+        "#6B5B4F",
+        "#9E8B7D",
+        "#7A6A5B",
+        "#BC8F8F",
+        "#8B8682",
+        "#D2B48C",
+        "#8B7D6B",
+        "#A39480",
+        "#CD853F",
+        "#7B7975",
+        "#B8A590",
+        "#9C8878",
+        "#A69080",
+        "#7E7266",
+        "#C4A882",
+        "#857B6F",
+        "#B5A898",
+    ]
     
-    colors = base_colors.copy()
-    for i in range(len(base_colors), n):
-        hue = (i * 0.618033988749895) % 1.0
-        saturation = 0.65 + (i % 3) * 0.1
-        value = 0.75 + (i % 2) * 0.1
-        rgb = colorsys.hsv_to_rgb(hue, saturation, value)
-        colors.append(to_hex(rgb))
-    return colors
+    community_colors = {}
+    used_colors = set()
+    
+    for rank, (comm_id, size) in enumerate(sorted_by_size):
+        if comm_id == 0:
+            color = vibrant_colors[0]
+            used_colors.add(color)
+            community_colors[comm_id] = color
+        elif rank < len(vibrant_colors):
+            for c in vibrant_colors:
+                if c not in used_colors:
+                    color = c
+                    used_colors.add(color)
+                    community_colors[comm_id] = color
+                    break
+        else:
+            neutral_idx = rank - len(vibrant_colors)
+            for i in range(len(neutral_colors)):
+                c = neutral_colors[(neutral_idx + i) % len(neutral_colors)]
+                if c not in used_colors:
+                    color = c
+                    used_colors.add(color)
+                    community_colors[comm_id] = color
+                    break
+            else:
+                import colorsys
+                from matplotlib.colors import to_hex
+                hue = (rank * 0.618033988749895) % 1.0
+                sat = 0.4 + (rank % 3) * 0.1
+                val = 0.6 + (rank % 2) * 0.1
+                rgb = colorsys.hsv_to_rgb(hue, sat, val)
+                community_colors[comm_id] = to_hex(rgb)
+    
+    return community_colors
 
 def compute_network_metrics(G: nx.Graph) -> dict:
     """Compute network-level metrics."""
@@ -478,8 +524,7 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
         
     elif color_by == "community":
         node_community = get_communities(G)
-        num_communities = len(set(node_community.values())) if node_community else 1
-        community_colors = generate_distinct_colors(num_communities)
+        community_colors = generate_community_colors(node_community)
         
         for node in G.nodes():
             country = G.nodes[node].get("country", "USA")
@@ -489,7 +534,7 @@ def render_graph(sector: str, year_start: int, year_end: int, color_by: str = "t
                 node_colors.append(INTERNATIONAL_GREY)
             else:
                 comm = node_community.get(node, 0)
-                color = community_colors[comm]
+                color = community_colors.get(comm, "#3B82F6")
                 node_colors.append(color)
                 comm_label = f"Community {comm + 1}"
                 if comm_label not in legend_entries:
@@ -650,8 +695,7 @@ def render_base_network(sector: str, year_start: int, year_end: int, color_by: s
         
     elif color_by == "community":
         node_community = get_communities(G)
-        num_communities = len(set(node_community.values())) if node_community else 1
-        community_colors = generate_distinct_colors(num_communities)
+        community_colors = generate_community_colors(node_community)
         
         for node in G.nodes():
             country = G.nodes[node].get("country", "USA")
@@ -661,7 +705,7 @@ def render_base_network(sector: str, year_start: int, year_end: int, color_by: s
                 node_colors.append(INTERNATIONAL_GREY)
             else:
                 comm = node_community.get(node, 0)
-                color = community_colors[comm]
+                color = community_colors.get(comm, "#3B82F6")
                 node_colors.append(color)
                 comm_label = f"Community {comm + 1}"
                 if comm_label not in legend_entries:
