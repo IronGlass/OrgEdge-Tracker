@@ -55,6 +55,7 @@ interface NetworkMetrics {
   };
   nodeLevel: Array<{
     node: string;
+    type: string;
     degreeCentrality: number;
     closenessCentrality: number;
     betweennessCentrality: number;
@@ -78,7 +79,7 @@ const edgeSourceOptions = [
 
 const STORAGE_KEY = "networkAnalysisCache";
 
-type SortColumn = "degreeCentrality" | "closenessCentrality" | "betweennessCentrality" | "community" | null;
+type SortColumn = "type" | "degreeCentrality" | "closenessCentrality" | "betweennessCentrality" | "community" | null;
 type SortDirection = "asc" | "desc";
 
 interface CachedAnalysis {
@@ -140,10 +141,15 @@ export default function Networks() {
     return [...metrics.nodeLevel].sort((a, b) => {
       const aVal = a[sortColumn];
       const bVal = b[sortColumn];
-      if (sortDirection === "asc") {
-        return aVal - bVal;
+      if (sortColumn === "type") {
+        const strA = String(aVal);
+        const strB = String(bVal);
+        return sortDirection === "asc" ? strA.localeCompare(strB) : strB.localeCompare(strA);
       }
-      return bVal - aVal;
+      if (sortDirection === "asc") {
+        return (aVal as number) - (bVal as number);
+      }
+      return (bVal as number) - (aVal as number);
     });
   }, [metrics?.nodeLevel, sortColumn, sortDirection]);
 
@@ -725,6 +731,13 @@ export default function Networks() {
                         <TableRow>
                           <TableHead>Organization</TableHead>
                           <TableHead 
+                            className="cursor-pointer hover:bg-muted/50 select-none"
+                            onClick={() => handleSort("type")}
+                            data-testid="sort-type"
+                          >
+                            Type <SortIcon column="type" />
+                          </TableHead>
+                          <TableHead 
                             className="text-right cursor-pointer hover:bg-muted/50 select-none"
                             onClick={() => handleSort("degreeCentrality")}
                             data-testid="sort-degree"
@@ -757,13 +770,13 @@ export default function Networks() {
                       <TableBody>
                         {!metrics ? (
                           <TableRow>
-                            <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+                            <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
                               Run an analysis to see node-level metrics
                             </TableCell>
                           </TableRow>
                         ) : sortedNodeMetrics.length === 0 ? (
                           <TableRow>
-                            <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+                            <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
                               No nodes found for the selected criteria
                             </TableCell>
                           </TableRow>
@@ -771,6 +784,7 @@ export default function Networks() {
                           sortedNodeMetrics.map((node, idx) => (
                             <TableRow key={idx} data-testid={`row-node-${idx}`}>
                               <TableCell className="font-medium">{node.node}</TableCell>
+                              <TableCell>{node.type}</TableCell>
                               <TableCell className="text-right">{node.degreeCentrality.toFixed(4)}</TableCell>
                               <TableCell className="text-right">{node.closenessCentrality.toFixed(4)}</TableCell>
                               <TableCell className="text-right">{node.betweennessCentrality.toFixed(4)}</TableCell>

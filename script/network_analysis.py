@@ -689,9 +689,12 @@ def compute_node_metrics(G: nx.Graph) -> list:
 
     node_metrics = []
     for node in sorted(G.nodes()):
+        node_type = G.nodes[node].get("type", "Unknown")
         node_metrics.append({
             "node":
             node,
+            "type":
+            node_type,
             "degreeCentrality":
             degree_cent.get(node, 0),
             "closenessCentrality":
@@ -1700,7 +1703,7 @@ def export_to_excel(metrics: dict, sector: str, year_start: int,
     ws_nodes = wb.create_sheet("Node Metrics")
 
     headers = [
-        "Organization", "Degree Centrality", "Closeness Centrality",
+        "Organization", "Organization Type", "Degree Centrality", "Closeness Centrality",
         "Betweenness Centrality", "Community"
     ]
     for col, header in enumerate(headers, start=1):
@@ -1711,22 +1714,24 @@ def export_to_excel(metrics: dict, sector: str, year_start: int,
     node_data = metrics.get("nodeLevel", [])
     for row, node in enumerate(node_data, start=2):
         ws_nodes.cell(row=row, column=1, value=node.get("node", ""))
-        ws_nodes.cell(row=row,
-                      column=2,
-                      value=round(node.get("degreeCentrality", 0), 6))
+        ws_nodes.cell(row=row, column=2, value=node.get("type", "Unknown"))
         ws_nodes.cell(row=row,
                       column=3,
-                      value=round(node.get("closenessCentrality", 0), 6))
+                      value=round(node.get("degreeCentrality", 0), 6))
         ws_nodes.cell(row=row,
                       column=4,
+                      value=round(node.get("closenessCentrality", 0), 6))
+        ws_nodes.cell(row=row,
+                      column=5,
                       value=round(node.get("betweennessCentrality", 0), 6))
-        ws_nodes.cell(row=row, column=5, value=node.get("community", 0))
+        ws_nodes.cell(row=row, column=6, value=node.get("community", 0))
 
     ws_nodes.column_dimensions["A"].width = 30
-    ws_nodes.column_dimensions["B"].width = 18
-    ws_nodes.column_dimensions["C"].width = 20
-    ws_nodes.column_dimensions["D"].width = 22
-    ws_nodes.column_dimensions["E"].width = 12
+    ws_nodes.column_dimensions["B"].width = 20
+    ws_nodes.column_dimensions["C"].width = 18
+    ws_nodes.column_dimensions["D"].width = 20
+    ws_nodes.column_dimensions["E"].width = 22
+    ws_nodes.column_dimensions["F"].width = 12
 
     buffer = BytesIO()
     wb.save(buffer)
