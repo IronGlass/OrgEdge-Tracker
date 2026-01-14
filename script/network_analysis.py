@@ -1229,17 +1229,49 @@ def render_base_network(sector: str,
                         return True
                 return False
             
+            def segments_intersect(x1, y1, x2, y2, x3, y3, x4, y4):
+                """Check if line segment (x1,y1)-(x2,y2) intersects segment (x3,y3)-(x4,y4)."""
+                def ccw(ax, ay, bx, by, cx, cy):
+                    return (cy - ay) * (bx - ax) > (by - ay) * (cx - ax)
+                
+                # Check if segments share an endpoint (not a real crossing)
+                eps = 0.0001
+                if (abs(x1 - x3) < eps and abs(y1 - y3) < eps) or \
+                   (abs(x1 - x4) < eps and abs(y1 - y4) < eps) or \
+                   (abs(x2 - x3) < eps and abs(y2 - y3) < eps) or \
+                   (abs(x2 - x4) < eps and abs(y2 - y4) < eps):
+                    return False
+                
+                return (ccw(x1, y1, x3, y3, x4, y4) != ccw(x2, y2, x3, y3, x4, y4) and
+                        ccw(x1, y1, x2, y2, x3, y3) != ccw(x1, y1, x2, y2, x4, y4))
+            
+            def count_line_line_collisions(rank, line_x1, line_y1, line_x2, line_y2):
+                """Count how many other label lines this line crosses."""
+                count = 0
+                for other_rank, other_lpos in label_positions.items():
+                    if other_rank == rank:
+                        continue
+                    if segments_intersect(line_x1, line_y1, line_x2, line_y2,
+                                          other_lpos['node_x'], other_lpos['node_y'],
+                                          other_lpos['x'], other_lpos['y']):
+                        count += 1
+                return count
+            
             def count_total_collisions():
-                """Count total number of label-label, label-node, and line-label collisions."""
+                """Count total number of label-label, label-node, line-label, and line-line collisions."""
                 collision_count = 0
                 ranks = list(label_positions.keys())
                 for i, rank1 in enumerate(ranks):
                     lpos1 = label_positions[rank1]
                     # Label-label collisions
-                    for rank2 in ranks[i+1:]:
+                    for j, rank2 in enumerate(ranks[i+1:], i+1):
                         lpos2 = label_positions[rank2]
                         dist = math.sqrt((lpos1['x'] - lpos2['x'])**2 + (lpos1['y'] - lpos2['y'])**2)
                         if dist < label_collision_radius:
+                            collision_count += 1
+                        # Line-line collision (only count each pair once)
+                        if segments_intersect(lpos1['node_x'], lpos1['node_y'], lpos1['x'], lpos1['y'],
+                                              lpos2['node_x'], lpos2['node_y'], lpos2['x'], lpos2['y']):
                             collision_count += 1
                     # Label-node collisions
                     if check_node_collision(lpos1['x'], lpos1['y'], lpos1['node_x'], lpos1['node_y']):
@@ -1267,6 +1299,11 @@ def render_base_network(sector: str,
                     if line_intersects_circle(other_lpos['node_x'], other_lpos['node_y'],
                                               other_lpos['x'], other_lpos['y'],
                                               lpos['x'], lpos['y'], label_collision_radius * 0.6):
+                        collision_count += 1
+                    # Check line-line collision
+                    if segments_intersect(lpos['node_x'], lpos['node_y'], lpos['x'], lpos['y'],
+                                          other_lpos['node_x'], other_lpos['node_y'],
+                                          other_lpos['x'], other_lpos['y']):
                         collision_count += 1
                 if check_node_collision(lpos['x'], lpos['y'], lpos['node_x'], lpos['node_y']):
                     collision_count += 1
@@ -1306,6 +1343,11 @@ def render_base_network(sector: str,
                     if line_intersects_circle(other_lpos['node_x'], other_lpos['node_y'],
                                               other_lpos['x'], other_lpos['y'],
                                               test_x, test_y, label_collision_radius * 0.6):
+                        collision_count += 1
+                    # Check line-line collision (does my test line cross other label's line?)
+                    if segments_intersect(lpos['node_x'], lpos['node_y'], test_x, test_y,
+                                          other_lpos['node_x'], other_lpos['node_y'],
+                                          other_lpos['x'], other_lpos['y']):
                         collision_count += 1
                 
                 return collision_count, test_x, test_y
