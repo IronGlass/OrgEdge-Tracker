@@ -1389,7 +1389,7 @@ def render_graph_enhanced(sector: str,
         f"Communities: {network_metrics['numCommunities']}\n"
         f"Components: {network_metrics['numComponents']}")
     img_ax.text(0.98,
-                0.18,
+                0.02,
                 network_metrics_text,
                 transform=img_ax.transAxes,
                 fontsize=10,
@@ -1592,7 +1592,7 @@ def render_graph_enhanced_community(sector: str,
         f"Modularity: {network_metrics['modularity']:.4f}\n"
         f"Communities: {network_metrics['numCommunities']}\n"
         f"Components: {network_metrics['numComponents']}")
-    img_ax.text(0.98, 0.18, network_metrics_text,
+    img_ax.text(0.98, 0.02, network_metrics_text,
                 transform=img_ax.transAxes,
                 fontsize=10,
                 verticalalignment='bottom',
