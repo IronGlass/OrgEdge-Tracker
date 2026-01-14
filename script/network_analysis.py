@@ -1144,8 +1144,8 @@ def render_base_network(sector: str,
         x_range = xlim[1] - xlim[0]
         y_range = ylim[1] - ylim[0]
         label_radius = x_range * 0.025  # Base distance for labels
-        node_radius = x_range * 0.015   # Approximate node collision radius
-        label_collision_radius = x_range * 0.04  # Label-to-label collision radius
+        node_radius = x_range * 0.012   # Approximate node collision radius
+        label_collision_radius = x_range * 0.035  # Label-to-label collision radius
 
         # Get all node positions for collision detection
         all_node_positions = [(pos[n][0], pos[n][1]) for n in G.nodes() if n in pos]
@@ -1155,8 +1155,6 @@ def render_base_network(sector: str,
             if node in pos:
                 x, y = pos[node]
                 label_positions[rank] = {
-                    'x': x,
-                    'y': y,
                     'node_x': x,
                     'node_y': y
                 }
@@ -1166,12 +1164,16 @@ def render_base_network(sector: str,
             centroid_x = sum(lp['node_x'] for lp in label_positions.values()) / len(label_positions)
             centroid_y = sum(lp['node_y'] for lp in label_positions.values()) / len(label_positions)
             
-            # Initialize with outward angles from centroid
+            # Initialize all labels with outward angles from centroid at base distance
+            base_dist_mult = 2.5
             for rank, lpos in label_positions.items():
                 dx = lpos['node_x'] - centroid_x
                 dy = lpos['node_y'] - centroid_y
-                lpos['base_angle'] = math.atan2(dy, dx)
-                lpos['angle'] = lpos['base_angle']
+                angle = math.atan2(dy, dx)
+                lpos['angle'] = angle
+                lpos['dist_mult'] = base_dist_mult
+                lpos['x'] = lpos['node_x'] + math.cos(angle) * label_radius * base_dist_mult
+                lpos['y'] = lpos['node_y'] + math.sin(angle) * label_radius * base_dist_mult
             
             def check_node_collision(lx, ly, node_x, node_y):
                 """Check if label position collides with any graph node."""
@@ -1183,54 +1185,129 @@ def render_base_network(sector: str,
                         return True
                 return False
             
-            def check_label_collision(lx, ly, placed_labels):
-                """Check if label position collides with already-placed labels."""
-                for plabel in placed_labels:
-                    dist = math.sqrt((lx - plabel['x'])**2 + (ly - plabel['y'])**2)
-                    if dist < label_collision_radius:
-                        return True
-                return False
+            def check_label_pair_collision(lpos1, lpos2):
+                """Check if two labels collide."""
+                dist = math.sqrt((lpos1['x'] - lpos2['x'])**2 + (lpos1['y'] - lpos2['y'])**2)
+                return dist < label_collision_radius
             
-            def find_clear_position(lpos, placed_labels, base_dist_mult=2.5):
-                """Find a clear position by rotating angle first, then extending distance."""
-                node_x, node_y = lpos['node_x'], lpos['node_y']
-                base_angle = lpos['base_angle']
+            def check_bounds(x, y):
+                """Check if position is within plot bounds."""
+                margin = x_range * 0.02
+                return (xlim[0] + margin <= x <= xlim[1] - margin and 
+                        ylim[0] + margin <= y <= ylim[1] - margin)
+            
+            def update_label_position(lpos):
+                """Update x,y based on current angle and dist_mult."""
+                lpos['x'] = lpos['node_x'] + math.cos(lpos['angle']) * label_radius * lpos['dist_mult']
+                lpos['y'] = lpos['node_y'] + math.sin(lpos['angle']) * label_radius * lpos['dist_mult']
+            
+            def find_all_collisions():
+                """Find all pairs of colliding labels and labels colliding with nodes."""
+                collisions = []
+                ranks = list(label_positions.keys())
+                for i, rank1 in enumerate(ranks):
+                    lpos1 = label_positions[rank1]
+                    # Check collision with other labels
+                    for rank2 in ranks[i+1:]:
+                        lpos2 = label_positions[rank2]
+                        if check_label_pair_collision(lpos1, lpos2):
+                            collisions.append((rank1, rank2))
+                    # Check collision with graph nodes
+                    if check_node_collision(lpos1['x'], lpos1['y'], lpos1['node_x'], lpos1['node_y']):
+                        collisions.append((rank1, 'node'))
+                    # Check bounds
+                    if not check_bounds(lpos1['x'], lpos1['y']):
+                        collisions.append((rank1, 'bounds'))
+                return collisions
+            
+            def try_adjust_label(rank, collisions_involving_rank):
+                """Try to adjust a label's position to resolve collisions."""
+                lpos = label_positions[rank]
+                original_angle = lpos['angle']
+                original_dist = lpos['dist_mult']
                 
-                # Try multiple distance levels, starting short
-                for dist_mult in [base_dist_mult, base_dist_mult + 1.0, base_dist_mult + 2.0]:
-                    # Try angles: start with base, then rotate in steps
-                    for angle_offset in [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.5, -1.5]:
-                        test_angle = base_angle + angle_offset
-                        test_x = node_x + math.cos(test_angle) * label_radius * dist_mult
-                        test_y = node_y + math.sin(test_angle) * label_radius * dist_mult
+                # Try rotating angle first (in small increments), then extend distance
+                angle_steps = [0.2, -0.2, 0.4, -0.4, 0.6, -0.6, 0.8, -0.8, 1.0, -1.0]
+                dist_steps = [0, 0.5, 1.0, 1.5]
+                
+                best_pos = None
+                best_collisions = len(collisions_involving_rank)
+                
+                for dist_add in dist_steps:
+                    for angle_offset in angle_steps:
+                        test_angle = original_angle + angle_offset
+                        test_dist = original_dist + dist_add
                         
-                        # Check bounds
-                        if test_x < xlim[0] or test_x > xlim[1] or test_y < ylim[0] or test_y > ylim[1]:
+                        if test_dist > 5.0:  # Cap max distance
                             continue
                         
-                        # Check collisions
-                        if not check_node_collision(test_x, test_y, node_x, node_y) and \
-                           not check_label_collision(test_x, test_y, placed_labels):
-                            return test_x, test_y, test_angle, dist_mult
+                        test_x = lpos['node_x'] + math.cos(test_angle) * label_radius * test_dist
+                        test_y = lpos['node_y'] + math.sin(test_angle) * label_radius * test_dist
+                        
+                        if not check_bounds(test_x, test_y):
+                            continue
+                        
+                        if check_node_collision(test_x, test_y, lpos['node_x'], lpos['node_y']):
+                            continue
+                        
+                        # Count collisions with other labels at this test position
+                        test_collisions = 0
+                        for other_rank, other_lpos in label_positions.items():
+                            if other_rank == rank:
+                                continue
+                            dist = math.sqrt((test_x - other_lpos['x'])**2 + (test_y - other_lpos['y'])**2)
+                            if dist < label_collision_radius:
+                                test_collisions += 1
+                        
+                        if test_collisions < best_collisions:
+                            best_collisions = test_collisions
+                            best_pos = (test_angle, test_dist, test_x, test_y)
+                        
+                        if best_collisions == 0:
+                            break
+                    if best_collisions == 0:
+                        break
                 
-                # Fallback: use base angle with moderate distance
-                fallback_dist = base_dist_mult + 1.5
-                return (node_x + math.cos(base_angle) * label_radius * fallback_dist,
-                        node_y + math.sin(base_angle) * label_radius * fallback_dist,
-                        base_angle, fallback_dist)
+                if best_pos:
+                    lpos['angle'] = best_pos[0]
+                    lpos['dist_mult'] = best_pos[1]
+                    lpos['x'] = best_pos[2]
+                    lpos['y'] = best_pos[3]
+                    return True
+                return False
             
-            # Place labels one by one, checking for collisions with already-placed labels
-            placed_labels = []
-            sorted_ranks = sorted(label_positions.keys())  # Process in rank order (1, 2, 3...)
-            
-            for rank in sorted_ranks:
-                lpos = label_positions[rank]
-                x, y, angle, dist = find_clear_position(lpos, placed_labels)
-                lpos['x'] = x
-                lpos['y'] = y
-                lpos['angle'] = angle
-                lpos['dist'] = dist
-                placed_labels.append({'x': x, 'y': y, 'rank': rank})
+            # Iterative refinement loop
+            max_iterations = 50
+            for iteration in range(max_iterations):
+                collisions = find_all_collisions()
+                
+                if not collisions:
+                    break  # No collisions, we're done
+                
+                # Group collisions by rank
+                collision_counts = {}
+                for c in collisions:
+                    rank1 = c[0]
+                    if rank1 not in collision_counts:
+                        collision_counts[rank1] = []
+                    collision_counts[rank1].append(c)
+                    if isinstance(c[1], int):  # It's another label rank
+                        if c[1] not in collision_counts:
+                            collision_counts[c[1]] = []
+                        collision_counts[c[1]].append(c)
+                
+                # Try to adjust labels with most collisions first, but prefer adjusting higher-numbered ranks
+                sorted_by_collisions = sorted(collision_counts.items(), 
+                                              key=lambda x: (-len(x[1]), -x[0]))
+                
+                made_adjustment = False
+                for rank, rank_collisions in sorted_by_collisions:
+                    if try_adjust_label(rank, rank_collisions):
+                        made_adjustment = True
+                        break  # Re-evaluate all collisions after each adjustment
+                
+                if not made_adjustment:
+                    break  # Can't make any more improvements
 
         # Assign z-orders based on rank (lower rank = higher z-order)
         base_zorder = 100
