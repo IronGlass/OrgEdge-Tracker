@@ -23,6 +23,7 @@ from networkx.drawing.nx_agraph import pygraphviz_layout
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 import psycopg2
+from adjustText import adjust_text
 
 # Node type colors (Wong colorblind-friendly palette)
 type_colors = {
@@ -1138,7 +1139,6 @@ def render_base_network(sector: str,
         }
 
         xlim = ax.get_xlim()
-        ylim = ax.get_ylim()
         x_range = xlim[1] - xlim[0]
         label_radius = x_range * 0.03
 
@@ -1166,10 +1166,9 @@ def render_base_network(sector: str,
                 lpos['rad_dist'] = math.sqrt(dx * dx + dy * dy)
             
             # Iteratively enforce minimum angular separation until stable
-            min_angle_sep = math.pi / 8  # Minimum 22.5 degrees between labels
+            min_angle_sep = math.pi / 5  # Increased to 36 degrees between labels
             
-            for iteration in range(20):  # Run multiple passes until stable
-                # Re-sort by current angles each iteration
+            for iteration in range(30):  # More iterations for better convergence
                 sorted_by_angle = sorted(label_positions.items(), key=lambda x: x[1]['angle'])
                 made_adjustment = False
                 
@@ -1182,7 +1181,7 @@ def render_base_network(sector: str,
                         angle_diff += 2 * math.pi
                     
                     if angle_diff < min_angle_sep:
-                        adjustment = (min_angle_sep - angle_diff) / 2 * 0.8
+                        adjustment = (min_angle_sep - angle_diff) / 2 * 0.6
                         label_positions[curr_rank]['angle'] -= adjustment
                         label_positions[next_rank]['angle'] += adjustment
                         made_adjustment = True
@@ -1193,11 +1192,11 @@ def render_base_network(sector: str,
             # Final sort after all adjustments
             sorted_by_angle = sorted(label_positions.items(), key=lambda x: x[1]['angle'])
             
-            # Position labels at adjusted angles with varying distances based on rank
+            # Position labels at adjusted angles with increased distances
             for i, (rank, lpos) in enumerate(sorted_by_angle):
                 angle = lpos['angle']
-                # Use 3 distance tiers to spread labels radially
-                dist_mult = 3.0 + (i % 3) * 1.5  # 3.0, 4.5, or 6.0
+                # Use 4 distance tiers for more spreading
+                dist_mult = 4.0 + (i % 4) * 2.0  # 4.0, 6.0, 8.0, or 10.0
                 lpos['x'] = lpos['node_x'] + math.cos(angle) * label_radius * dist_mult
                 lpos['y'] = lpos['node_y'] + math.sin(angle) * label_radius * dist_mult
 
@@ -1210,7 +1209,7 @@ def render_base_network(sector: str,
                 ax.annotate(str(rank),
                             xy=(lpos['node_x'], lpos['node_y']),
                             xytext=(lpos['x'], lpos['y']),
-                            fontsize=12,
+                            fontsize=11,
                             fontweight='bold',
                             ha='center',
                             va='center',
@@ -1220,14 +1219,14 @@ def render_base_network(sector: str,
                                       edgecolor='black',
                                       linewidth=1.5),
                             arrowprops=dict(arrowstyle='-',
-                                            color='black',
-                                            linewidth=1,
+                                            color='#666666',
+                                            linewidth=0.7,
                                             shrinkA=0,
                                             shrinkB=5))
             else:
                 ax.annotate(str(rank),
                             xy=(lpos['node_x'], lpos['node_y']),
-                            fontsize=12,
+                            fontsize=11,
                             fontweight='bold',
                             ha='center',
                             va='center',
