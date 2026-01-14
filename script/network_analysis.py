@@ -23,7 +23,6 @@ from networkx.drawing.nx_agraph import pygraphviz_layout
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 import psycopg2
-from adjustText import adjust_text
 
 # Node type colors (Wong colorblind-friendly palette)
 type_colors = {
@@ -1192,13 +1191,20 @@ def render_base_network(sector: str,
             # Final sort after all adjustments
             sorted_by_angle = sorted(label_positions.items(), key=lambda x: x[1]['angle'])
             
-            # Position labels at adjusted angles with increased distances
+            # Position labels at adjusted angles with moderate distances
             for i, (rank, lpos) in enumerate(sorted_by_angle):
                 angle = lpos['angle']
-                # Use 4 distance tiers for more spreading
-                dist_mult = 4.0 + (i % 4) * 2.0  # 4.0, 6.0, 8.0, or 10.0
+                # Use 3 distance tiers for balanced spreading
+                dist_mult = 3.0 + (i % 3) * 1.5  # 3.0, 4.5, or 6.0
                 lpos['x'] = lpos['node_x'] + math.cos(angle) * label_radius * dist_mult
                 lpos['y'] = lpos['node_y'] + math.sin(angle) * label_radius * dist_mult
+                lpos['tier'] = i % 3  # Track tier for z-order
+
+        # Detect overlapping labels and assign z-orders
+        # Higher tier labels get higher z-order so they appear on top
+        base_zorder = 100
+        for rank, lpos in label_positions.items():
+            lpos['zorder'] = base_zorder + lpos.get('tier', 0) * 10
 
         for rank, lpos in label_positions.items():
             dx = lpos['x'] - lpos['node_x']
@@ -1209,28 +1215,30 @@ def render_base_network(sector: str,
                 ax.annotate(str(rank),
                             xy=(lpos['node_x'], lpos['node_y']),
                             xytext=(lpos['x'], lpos['y']),
-                            fontsize=11,
+                            fontsize=12,
                             fontweight='bold',
                             ha='center',
                             va='center',
                             color='black',
+                            zorder=lpos['zorder'],
                             bbox=dict(boxstyle='circle,pad=0.3',
                                       facecolor='white',
                                       edgecolor='black',
                                       linewidth=1.5),
                             arrowprops=dict(arrowstyle='-',
-                                            color='#666666',
-                                            linewidth=0.7,
+                                            color='black',
+                                            linewidth=1,
                                             shrinkA=0,
                                             shrinkB=5))
             else:
                 ax.annotate(str(rank),
                             xy=(lpos['node_x'], lpos['node_y']),
-                            fontsize=11,
+                            fontsize=12,
                             fontweight='bold',
                             ha='center',
                             va='center',
                             color='black',
+                            zorder=lpos['zorder'],
                             bbox=dict(boxstyle='circle,pad=0.3',
                                       facecolor='white',
                                       edgecolor='black',
