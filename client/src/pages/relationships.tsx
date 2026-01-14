@@ -1086,9 +1086,19 @@ export default function Relationships() {
                     </TableHeader>
                     <TableBody>
                       {paginatedRelationships.map((rel) => (
-                        <TableRow key={rel.id} data-testid={`row-relationship-${rel.id}`}>
-                          <TableCell className="font-medium">{rel.sourceOrg}</TableCell>
-                          <TableCell>{rel.targetOrg}</TableCell>
+                        <TableRow key={rel.id} data-testid={`row-relationship-${rel.id}`} className={(rel.sourceNeedsVerification || rel.targetNeedsVerification) ? "bg-amber-50" : ""}>
+                          <TableCell className="font-medium">
+                            <div className="flex items-center gap-2">
+                              {rel.sourceNeedsVerification && <AlertCircle className="h-4 w-4 text-amber-500" />}
+                              <span className={rel.sourceNeedsVerification ? "text-amber-700 font-semibold" : ""}>{rel.sourceOrg}</span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              {rel.targetNeedsVerification && <AlertCircle className="h-4 w-4 text-amber-500" />}
+                              <span className={rel.targetNeedsVerification ? "text-amber-700 font-semibold" : ""}>{rel.targetOrg}</span>
+                            </div>
+                          </TableCell>
                           <TableCell>
                             <span className="inline-flex items-center rounded-full bg-green-50 px-2 py-1 text-xs font-medium text-green-700">
                               {rel.type}
