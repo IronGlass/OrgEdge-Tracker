@@ -86,7 +86,9 @@ def fetch_organizations_from_db():
         orgs = {}
         for row in rows:
             name, org_type, year_founded, country = row
-            trimmed_name = name.strip() if name else name
+            if not name or not name.strip():
+                continue
+            trimmed_name = name.strip().lower()
             orgs[trimmed_name] = {
                 "type": org_type or "Unknown",
                 "year_founded": year_founded or 2000,
@@ -467,7 +469,7 @@ def get_node_attributes():
             "country": "Brazil"
         },
     }
-    return mock_node_attributes
+    return {k.lower(): v for k, v in mock_node_attributes.items()}
 
 
 def build_graph(relationships: list) -> nx.Graph:
@@ -500,8 +502,15 @@ def build_graph(relationships: list) -> nx.Graph:
         G.add_edge(source, target, type=edge_type)
 
     for node in G.nodes():
-        trimmed_node = node.strip() if node else node
-        attrs = node_attributes.get(trimmed_node, {
+        if not node or not node.strip():
+            G.nodes[node].update({
+                "type": "Unknown",
+                "year_founded": 2000,
+                "country": "USA"
+            })
+            continue
+        lookup_key = node.strip().lower()
+        attrs = node_attributes.get(lookup_key, {
             "type": "Unknown",
             "year_founded": 2000,
             "country": "USA"
