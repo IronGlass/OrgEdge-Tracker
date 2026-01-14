@@ -1167,9 +1167,9 @@ def render_base_network(sector: str,
                 lpos['rad_dist'] = math.sqrt(dx * dx + dy * dy)
             
             # Iteratively enforce minimum angular separation until stable
-            min_angle_sep = math.pi / 5  # Increased to 36 degrees between labels
+            min_angle_sep = math.pi / 4  # Increased to 45 degrees between labels
             
-            for iteration in range(30):  # More iterations for better convergence
+            for iteration in range(50):  # More iterations for better convergence
                 sorted_by_angle = sorted(label_positions.items(), key=lambda x: x[1]['angle'])
                 made_adjustment = False
                 
@@ -1182,7 +1182,7 @@ def render_base_network(sector: str,
                         angle_diff += 2 * math.pi
                     
                     if angle_diff < min_angle_sep:
-                        adjustment = (min_angle_sep - angle_diff) / 2 * 0.6
+                        adjustment = (min_angle_sep - angle_diff) / 2 * 0.7
                         label_positions[curr_rank]['angle'] -= adjustment
                         label_positions[next_rank]['angle'] += adjustment
                         made_adjustment = True
@@ -1193,11 +1193,11 @@ def render_base_network(sector: str,
             # Final sort after all adjustments
             sorted_by_angle = sorted(label_positions.items(), key=lambda x: x[1]['angle'])
             
-            # Position labels at adjusted angles with moderate distances
+            # Position labels at adjusted angles with increased distances
             for i, (rank, lpos) in enumerate(sorted_by_angle):
                 angle = lpos['angle']
-                # Use 3 distance tiers for balanced spreading
-                dist_mult = 3.0 + (i % 3) * 1.5  # 3.0, 4.5, or 6.0
+                # Use 3 distance tiers with larger spacing to avoid overlaps
+                dist_mult = 4.0 + (i % 3) * 2.0  # 4.0, 6.0, or 8.0
                 lpos['x'] = lpos['node_x'] + math.cos(angle) * label_radius * dist_mult
                 lpos['y'] = lpos['node_y'] + math.sin(angle) * label_radius * dist_mult
                 lpos['tier'] = i % 3  # Track tier for z-order
@@ -1397,13 +1397,13 @@ def render_graph_enhanced(sector: str,
         f"Modularity: {network_metrics['modularity']:.4f}\n"
         f"Communities: {network_metrics['numCommunities']}\n"
         f"Components: {network_metrics['numComponents']}")
-    img_ax.text(0.98,
-                0.58,
+    img_ax.text(0.01,
+                0.98,
                 network_metrics_text,
                 transform=img_ax.transAxes,
                 fontsize=10,
-                verticalalignment='center',
-                horizontalalignment='right',
+                verticalalignment='top',
+                horizontalalignment='left',
                 color='#1e293b',
                 fontweight='normal',
                 bbox=dict(boxstyle='round,pad=0.5',
