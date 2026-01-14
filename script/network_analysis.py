@@ -1140,8 +1140,15 @@ def render_base_network(sector: str,
         }
 
         xlim = ax.get_xlim()
+        ylim = ax.get_ylim()
         x_range = xlim[1] - xlim[0]
-        label_radius = x_range * 0.03
+        y_range = ylim[1] - ylim[0]
+        label_radius = x_range * 0.025  # Base distance for labels
+        node_radius = x_range * 0.015   # Approximate node collision radius
+        label_collision_radius = x_range * 0.04  # Label-to-label collision radius
+
+        # Get all node positions for collision detection
+        all_node_positions = [(pos[n][0], pos[n][1]) for n in G.nodes() if n in pos]
 
         label_positions = {}
         for node, rank in top15_nodes.items():
@@ -1154,59 +1161,81 @@ def render_base_network(sector: str,
                     'node_y': y
                 }
 
-        # Compute centroid of labeled nodes for radial projection
+        # Compute centroid of labeled nodes for initial outward direction
         if label_positions:
             centroid_x = sum(lp['node_x'] for lp in label_positions.values()) / len(label_positions)
             centroid_y = sum(lp['node_y'] for lp in label_positions.values()) / len(label_positions)
             
-            # Compute angles and distances for each label
+            # Initialize with outward angles from centroid
             for rank, lpos in label_positions.items():
                 dx = lpos['node_x'] - centroid_x
                 dy = lpos['node_y'] - centroid_y
-                lpos['angle'] = math.atan2(dy, dx)
-                lpos['rad_dist'] = math.sqrt(dx * dx + dy * dy)
+                lpos['base_angle'] = math.atan2(dy, dx)
+                lpos['angle'] = lpos['base_angle']
             
-            # Iteratively enforce minimum angular separation until stable
-            min_angle_sep = math.pi / 4  # Increased to 45 degrees between labels
+            def check_node_collision(lx, ly, node_x, node_y):
+                """Check if label position collides with any graph node."""
+                for nx, ny in all_node_positions:
+                    if abs(nx - node_x) < 0.001 and abs(ny - node_y) < 0.001:
+                        continue  # Skip the node this label belongs to
+                    dist = math.sqrt((lx - nx)**2 + (ly - ny)**2)
+                    if dist < node_radius * 2:
+                        return True
+                return False
             
-            for iteration in range(50):  # More iterations for better convergence
-                sorted_by_angle = sorted(label_positions.items(), key=lambda x: x[1]['angle'])
-                made_adjustment = False
+            def check_label_collision(lx, ly, placed_labels):
+                """Check if label position collides with already-placed labels."""
+                for plabel in placed_labels:
+                    dist = math.sqrt((lx - plabel['x'])**2 + (ly - plabel['y'])**2)
+                    if dist < label_collision_radius:
+                        return True
+                return False
+            
+            def find_clear_position(lpos, placed_labels, base_dist_mult=2.5):
+                """Find a clear position by rotating angle first, then extending distance."""
+                node_x, node_y = lpos['node_x'], lpos['node_y']
+                base_angle = lpos['base_angle']
                 
-                for i in range(len(sorted_by_angle)):
-                    curr_rank, curr_pos = sorted_by_angle[i]
-                    next_rank, next_pos = sorted_by_angle[(i + 1) % len(sorted_by_angle)]
-                    
-                    angle_diff = next_pos['angle'] - curr_pos['angle']
-                    if angle_diff < 0:
-                        angle_diff += 2 * math.pi
-                    
-                    if angle_diff < min_angle_sep:
-                        adjustment = (min_angle_sep - angle_diff) / 2 * 0.7
-                        label_positions[curr_rank]['angle'] -= adjustment
-                        label_positions[next_rank]['angle'] += adjustment
-                        made_adjustment = True
+                # Try multiple distance levels, starting short
+                for dist_mult in [base_dist_mult, base_dist_mult + 1.0, base_dist_mult + 2.0]:
+                    # Try angles: start with base, then rotate in steps
+                    for angle_offset in [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.5, -1.5]:
+                        test_angle = base_angle + angle_offset
+                        test_x = node_x + math.cos(test_angle) * label_radius * dist_mult
+                        test_y = node_y + math.sin(test_angle) * label_radius * dist_mult
+                        
+                        # Check bounds
+                        if test_x < xlim[0] or test_x > xlim[1] or test_y < ylim[0] or test_y > ylim[1]:
+                            continue
+                        
+                        # Check collisions
+                        if not check_node_collision(test_x, test_y, node_x, node_y) and \
+                           not check_label_collision(test_x, test_y, placed_labels):
+                            return test_x, test_y, test_angle, dist_mult
                 
-                if not made_adjustment:
-                    break
+                # Fallback: use base angle with moderate distance
+                fallback_dist = base_dist_mult + 1.5
+                return (node_x + math.cos(base_angle) * label_radius * fallback_dist,
+                        node_y + math.sin(base_angle) * label_radius * fallback_dist,
+                        base_angle, fallback_dist)
             
-            # Final sort after all adjustments
-            sorted_by_angle = sorted(label_positions.items(), key=lambda x: x[1]['angle'])
+            # Place labels one by one, checking for collisions with already-placed labels
+            placed_labels = []
+            sorted_ranks = sorted(label_positions.keys())  # Process in rank order (1, 2, 3...)
             
-            # Position labels at adjusted angles with increased distances
-            for i, (rank, lpos) in enumerate(sorted_by_angle):
-                angle = lpos['angle']
-                # Use 3 distance tiers with larger spacing to avoid overlaps
-                dist_mult = 4.0 + (i % 3) * 2.0  # 4.0, 6.0, or 8.0
-                lpos['x'] = lpos['node_x'] + math.cos(angle) * label_radius * dist_mult
-                lpos['y'] = lpos['node_y'] + math.sin(angle) * label_radius * dist_mult
-                lpos['tier'] = i % 3  # Track tier for z-order
+            for rank in sorted_ranks:
+                lpos = label_positions[rank]
+                x, y, angle, dist = find_clear_position(lpos, placed_labels)
+                lpos['x'] = x
+                lpos['y'] = y
+                lpos['angle'] = angle
+                lpos['dist'] = dist
+                placed_labels.append({'x': x, 'y': y, 'rank': rank})
 
-        # Detect overlapping labels and assign z-orders
-        # Higher tier labels get higher z-order so they appear on top
+        # Assign z-orders based on rank (lower rank = higher z-order)
         base_zorder = 100
         for rank, lpos in label_positions.items():
-            lpos['zorder'] = base_zorder + lpos.get('tier', 0) * 10
+            lpos['zorder'] = base_zorder + (16 - rank) * 5
 
         for rank, lpos in label_positions.items():
             dx = lpos['x'] - lpos['node_x']
