@@ -1191,8 +1191,46 @@ def render_base_network(sector: str,
                 return (xlim[0] + margin <= x <= xlim[1] - margin and 
                         ylim[0] + margin <= y <= ylim[1] - margin)
             
+            def line_intersects_circle(x1, y1, x2, y2, cx, cy, radius):
+                """Check if line segment from (x1,y1) to (x2,y2) intersects circle at (cx,cy) with given radius."""
+                # Vector from line start to circle center
+                dx = x2 - x1
+                dy = y2 - y1
+                fx = x1 - cx
+                fy = y1 - cy
+                
+                a = dx * dx + dy * dy
+                b = 2 * (fx * dx + fy * dy)
+                c = (fx * fx + fy * fy) - radius * radius
+                
+                if a == 0:
+                    return False  # Line has zero length
+                
+                discriminant = b * b - 4 * a * c
+                if discriminant < 0:
+                    return False  # No intersection
+                
+                discriminant = math.sqrt(discriminant)
+                t1 = (-b - discriminant) / (2 * a)
+                t2 = (-b + discriminant) / (2 * a)
+                
+                # Check if intersection is within line segment (t between 0 and 1)
+                # Exclude endpoints (the node and the label itself)
+                return (0.1 < t1 < 0.9) or (0.1 < t2 < 0.9)
+            
+            def check_line_label_collision(node_x, node_y, label_x, label_y, skip_rank):
+                """Check if line from node to label crosses any other label."""
+                for other_rank, other_lpos in label_positions.items():
+                    if other_rank == skip_rank:
+                        continue
+                    if line_intersects_circle(node_x, node_y, label_x, label_y, 
+                                              other_lpos['x'], other_lpos['y'], 
+                                              label_collision_radius * 0.6):
+                        return True
+                return False
+            
             def count_total_collisions():
-                """Count total number of label-label and label-node collisions."""
+                """Count total number of label-label, label-node, and line-label collisions."""
                 collision_count = 0
                 ranks = list(label_positions.keys())
                 for i, rank1 in enumerate(ranks):
@@ -1209,6 +1247,10 @@ def render_base_network(sector: str,
                     # Bounds violations
                     if not check_bounds(lpos1['x'], lpos1['y']):
                         collision_count += 1
+                    # Line-label collisions (does my line cross other labels?)
+                    if check_line_label_collision(lpos1['node_x'], lpos1['node_y'], 
+                                                  lpos1['x'], lpos1['y'], rank1):
+                        collision_count += 1
                 return collision_count
             
             def get_label_collisions(rank):
@@ -1221,9 +1263,17 @@ def render_base_network(sector: str,
                     dist = math.sqrt((lpos['x'] - other_lpos['x'])**2 + (lpos['y'] - other_lpos['y'])**2)
                     if dist < label_collision_radius:
                         collision_count += 1
+                    # Check if other label's line crosses this label
+                    if line_intersects_circle(other_lpos['node_x'], other_lpos['node_y'],
+                                              other_lpos['x'], other_lpos['y'],
+                                              lpos['x'], lpos['y'], label_collision_radius * 0.6):
+                        collision_count += 1
                 if check_node_collision(lpos['x'], lpos['y'], lpos['node_x'], lpos['node_y']):
                     collision_count += 1
                 if not check_bounds(lpos['x'], lpos['y']):
+                    collision_count += 1
+                # Check if my line crosses other labels
+                if check_line_label_collision(lpos['node_x'], lpos['node_y'], lpos['x'], lpos['y'], rank):
                     collision_count += 1
                 return collision_count
             
@@ -1243,8 +1293,19 @@ def render_base_network(sector: str,
                 for other_rank, other_lpos in label_positions.items():
                     if other_rank == rank:
                         continue
+                    # Label-label collision
                     dist = math.sqrt((test_x - other_lpos['x'])**2 + (test_y - other_lpos['y'])**2)
                     if dist < label_collision_radius:
+                        collision_count += 1
+                    # Check if my line at test position crosses other label
+                    if line_intersects_circle(lpos['node_x'], lpos['node_y'], test_x, test_y,
+                                              other_lpos['x'], other_lpos['y'], 
+                                              label_collision_radius * 0.6):
+                        collision_count += 1
+                    # Check if other label's line crosses my test position
+                    if line_intersects_circle(other_lpos['node_x'], other_lpos['node_y'],
+                                              other_lpos['x'], other_lpos['y'],
+                                              test_x, test_y, label_collision_radius * 0.6):
                         collision_count += 1
                 
                 return collision_count, test_x, test_y
