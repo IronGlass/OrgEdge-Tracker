@@ -779,7 +779,7 @@ def render_graph(sector: str,
 
     # Use graphviz sfdp layout algorithm (good for large networks)
     layout_algorithm = "sfdp (Graphviz)"
-    pos = pygraphviz_layout(G, prog='sfdp', args=' -GK=2')
+    pos = pygraphviz_layout(G, prog='sfdp', args=' -GK=3 -Grepulsiveforce=1.5')
 
     node_colors = []
     legend_entries = {}
@@ -1002,7 +1002,7 @@ def render_base_network(sector: str,
     fig, ax = plt.subplots(figsize=(14, 10))
 
     layout_algorithm = "sfdp (Graphviz)"
-    pos = pygraphviz_layout(G, prog='sfdp', args=' -GK=2')
+    pos = pygraphviz_layout(G, prog='sfdp', args=' -GK=3 -Grepulsiveforce=1.5')
 
     node_colors = []
     legend_entries = {}
