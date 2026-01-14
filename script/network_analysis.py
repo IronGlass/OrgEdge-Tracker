@@ -779,7 +779,7 @@ def render_graph(sector: str,
 
     # Use graphviz sfdp layout algorithm (good for large networks)
     layout_algorithm = "sfdp (Graphviz)"
-    pos = pygraphviz_layout(G, prog='sfdp', args=' -GK=3 -Grepulsiveforce=1.5')
+    pos = pygraphviz_layout(G, prog='sfdp', args=' -GK=3 -Grepulsiveforce=1.25')
 
     node_colors = []
     legend_entries = {}
@@ -912,6 +912,8 @@ def render_graph(sector: str,
                 if x[0].startswith("Community ") else 999)
         else:
             sorted_entries = legend_entries.items()
+        legend_handles.append(
+            plt.Line2D([0], [0], color='none', label='Org Types:'))
         legend_handles.extend([
             plt.Line2D([0], [0],
                        marker='o',
@@ -1002,7 +1004,7 @@ def render_base_network(sector: str,
     fig, ax = plt.subplots(figsize=(14, 10))
 
     layout_algorithm = "sfdp (Graphviz)"
-    pos = pygraphviz_layout(G, prog='sfdp', args=' -GK=3 -Grepulsiveforce=1.5')
+    pos = pygraphviz_layout(G, prog='sfdp', args=' -GK=3 -Grepulsiveforce=1.25')
 
     node_colors = []
     legend_entries = {}
