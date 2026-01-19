@@ -721,6 +721,11 @@ def compute_node_metrics(G: nx.Graph) -> list:
     except:
         betweenness_cent = {n: 0 for n in G.nodes()}
 
+    try:
+        clustering_coef = nx.clustering(G)
+    except:
+        clustering_coef = {n: 0 for n in G.nodes()}
+
     node_community = get_communities(G)
 
     node_metrics = []
@@ -737,6 +742,8 @@ def compute_node_metrics(G: nx.Graph) -> list:
             closeness_cent.get(node, 0),
             "betweennessCentrality":
             betweenness_cent.get(node, 0),
+            "clustering":
+            clustering_coef.get(node, 0),
             "community":
             node_community.get(node, 0) + 1,
         })
@@ -1713,7 +1720,10 @@ def render_graph_enhanced(sector: str,
         f"Centralization: {network_metrics['centralization']:.4f}\n"
         f"Modularity: {network_metrics['modularity']:.4f}\n"
         f"Communities: {network_metrics['numCommunities']}\n"
-        f"Components: {network_metrics['numComponents']}")
+        f"Components: {network_metrics['numComponents']}\n"
+        f"Largest Cluster: {network_metrics.get('largestClusterSize', 0)}\n"
+        f"Avg Path (LCC): {network_metrics.get('avgShortestPath', 0):.3f}\n"
+        f"Avg Clustering: {network_metrics.get('avgClustering', 0):.4f}")
     img_ax.text(0.01,
                 0.98,
                 network_metrics_text,
@@ -1917,7 +1927,10 @@ def render_graph_enhanced_community(sector: str,
         f"Centralization: {network_metrics['centralization']:.4f}\n"
         f"Modularity: {network_metrics['modularity']:.4f}\n"
         f"Communities: {network_metrics['numCommunities']}\n"
-        f"Components: {network_metrics['numComponents']}")
+        f"Components: {network_metrics['numComponents']}\n"
+        f"Largest Cluster: {network_metrics.get('largestClusterSize', 0)}\n"
+        f"Avg Path (LCC): {network_metrics.get('avgShortestPath', 0):.3f}\n"
+        f"Avg Clustering: {network_metrics.get('avgClustering', 0):.4f}")
     img_ax.text(0.98, 0.58, network_metrics_text,
                 transform=img_ax.transAxes,
                 fontsize=10,
@@ -2042,7 +2055,7 @@ def export_to_excel(metrics: dict, sector: str, year_start: int,
 
     headers = [
         "Organization", "Organization Type", "Degree Centrality", "Closeness Centrality",
-        "Betweenness Centrality", "Community"
+        "Betweenness Centrality", "Clustering", "Community"
     ]
     for col, header in enumerate(headers, start=1):
         cell = ws_nodes.cell(row=1, column=col, value=header)
@@ -2062,7 +2075,10 @@ def export_to_excel(metrics: dict, sector: str, year_start: int,
         ws_nodes.cell(row=row,
                       column=5,
                       value=round(node.get("betweennessCentrality", 0), 6))
-        ws_nodes.cell(row=row, column=6, value=node.get("community", 0))
+        ws_nodes.cell(row=row,
+                      column=6,
+                      value=round(node.get("clustering", 0), 6))
+        ws_nodes.cell(row=row, column=7, value=node.get("community", 0))
 
     ws_nodes.column_dimensions["A"].width = 30
     ws_nodes.column_dimensions["B"].width = 20
@@ -2070,6 +2086,7 @@ def export_to_excel(metrics: dict, sector: str, year_start: int,
     ws_nodes.column_dimensions["D"].width = 20
     ws_nodes.column_dimensions["E"].width = 22
     ws_nodes.column_dimensions["F"].width = 12
+    ws_nodes.column_dimensions["G"].width = 12
 
     buffer = BytesIO()
     wb.save(buffer)

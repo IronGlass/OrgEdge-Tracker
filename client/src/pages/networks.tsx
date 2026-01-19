@@ -65,6 +65,7 @@ interface NetworkMetrics {
     degreeCentrality: number;
     closenessCentrality: number;
     betweennessCentrality: number;
+    clustering: number;
     community: number;
   }>;
 }
@@ -85,7 +86,7 @@ const edgeSourceOptions = [
 
 const STORAGE_KEY = "networkAnalysisCache";
 
-type SortColumn = "type" | "degreeCentrality" | "closenessCentrality" | "betweennessCentrality" | "community" | null;
+type SortColumn = "type" | "degreeCentrality" | "closenessCentrality" | "betweennessCentrality" | "clustering" | "community" | null;
 type SortDirection = "asc" | "desc";
 
 interface CachedAnalysis {
@@ -808,6 +809,13 @@ export default function Networks() {
                           </TableHead>
                           <TableHead 
                             className="text-right cursor-pointer hover:bg-muted/50 select-none"
+                            onClick={() => handleSort("clustering")}
+                            data-testid="sort-clustering"
+                          >
+                            Clustering <SortIcon column="clustering" />
+                          </TableHead>
+                          <TableHead 
+                            className="text-right cursor-pointer hover:bg-muted/50 select-none"
                             onClick={() => handleSort("community")}
                             data-testid="sort-community"
                           >
@@ -818,13 +826,13 @@ export default function Networks() {
                       <TableBody>
                         {!metrics ? (
                           <TableRow>
-                            <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
+                            <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
                               Run an analysis to see node-level metrics
                             </TableCell>
                           </TableRow>
                         ) : sortedNodeMetrics.length === 0 ? (
                           <TableRow>
-                            <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
+                            <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
                               No nodes found for the selected criteria
                             </TableCell>
                           </TableRow>
@@ -836,6 +844,7 @@ export default function Networks() {
                               <TableCell className="text-right">{node.degreeCentrality.toFixed(4)}</TableCell>
                               <TableCell className="text-right">{node.closenessCentrality.toFixed(4)}</TableCell>
                               <TableCell className="text-right">{node.betweennessCentrality.toFixed(4)}</TableCell>
+                              <TableCell className="text-right">{node.clustering != null ? node.clustering.toFixed(4) : "—"}</TableCell>
                               <TableCell className="text-right">
                                 <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-secondary">
                                   {node.community}
