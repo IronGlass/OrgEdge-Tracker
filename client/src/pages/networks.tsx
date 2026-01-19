@@ -39,6 +39,9 @@ import {
   ArrowDown,
   ChevronLeft,
   ChevronRight,
+  Network,
+  Route,
+  CircleDot,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
@@ -52,6 +55,9 @@ interface NetworkMetrics {
     numComponents: number;
     numNodes: number;
     numEdges: number;
+    largestClusterSize: number;
+    avgShortestPath: number;
+    avgClustering: number;
   };
   nodeLevel: Array<{
     node: string;
@@ -626,6 +632,48 @@ export default function Networks() {
                 </p>
               </CardContent>
             </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Largest Cluster</CardTitle>
+                <Network className="h-4 w-4 text-teal-500" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold" data-testid="metric-largest-cluster">
+                  {metrics ? metrics.networkLevel.largestClusterSize : "—"}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Nodes in largest connected component
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Avg Path Length</CardTitle>
+                <Route className="h-4 w-4 text-orange-500" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold" data-testid="metric-avg-path">
+                  {metrics ? metrics.networkLevel.avgShortestPath.toFixed(3) : "—"}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Average shortest path (LCC)
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Avg Clustering</CardTitle>
+                <CircleDot className="h-4 w-4 text-pink-500" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold" data-testid="metric-avg-clustering">
+                  {metrics ? metrics.networkLevel.avgClustering.toFixed(4) : "—"}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Average clustering coefficient
+                </p>
+              </CardContent>
+            </Card>
           </div>
 
           <Tabs defaultValue="graph" className="w-full">
@@ -817,7 +865,7 @@ export default function Networks() {
                       Run an analysis to see summary statistics
                     </p>
                   ) : (
-                    <div className="grid grid-cols-2 gap-6">
+                    <div className="grid grid-cols-3 gap-6">
                       <div className="space-y-4">
                         <h4 className="font-medium">Network Structure</h4>
                         <dl className="space-y-2 text-sm">
@@ -853,6 +901,23 @@ export default function Networks() {
                           <div className="flex justify-between">
                             <dt className="text-muted-foreground">Centralization</dt>
                             <dd className="font-medium">{metrics.networkLevel.centralization.toFixed(4)}</dd>
+                          </div>
+                        </dl>
+                      </div>
+                      <div className="space-y-4">
+                        <h4 className="font-medium">Connectivity & Clustering</h4>
+                        <dl className="space-y-2 text-sm">
+                          <div className="flex justify-between">
+                            <dt className="text-muted-foreground">Largest Cluster Size</dt>
+                            <dd className="font-medium">{metrics.networkLevel.largestClusterSize}</dd>
+                          </div>
+                          <div className="flex justify-between">
+                            <dt className="text-muted-foreground">Avg Shortest Path (LCC)</dt>
+                            <dd className="font-medium">{metrics.networkLevel.avgShortestPath.toFixed(4)}</dd>
+                          </div>
+                          <div className="flex justify-between">
+                            <dt className="text-muted-foreground">Avg Clustering Coefficient</dt>
+                            <dd className="font-medium">{metrics.networkLevel.avgClustering.toFixed(4)}</dd>
                           </div>
                         </dl>
                       </div>
