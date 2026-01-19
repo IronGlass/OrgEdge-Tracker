@@ -639,7 +639,7 @@ export default function Networks() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold" data-testid="metric-largest-cluster">
-                  {metrics ? metrics.networkLevel.largestClusterSize : "—"}
+                  {metrics?.networkLevel?.largestClusterSize ?? "—"}
                 </div>
                 <p className="text-xs text-muted-foreground">
                   Nodes in largest connected component
@@ -653,7 +653,7 @@ export default function Networks() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold" data-testid="metric-avg-path">
-                  {metrics ? metrics.networkLevel.avgShortestPath.toFixed(3) : "—"}
+                  {metrics?.networkLevel?.avgShortestPath != null ? metrics.networkLevel.avgShortestPath.toFixed(3) : "—"}
                 </div>
                 <p className="text-xs text-muted-foreground">
                   Average shortest path (LCC)
@@ -667,7 +667,7 @@ export default function Networks() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold" data-testid="metric-avg-clustering">
-                  {metrics ? metrics.networkLevel.avgClustering.toFixed(4) : "—"}
+                  {metrics?.networkLevel?.avgClustering != null ? metrics.networkLevel.avgClustering.toFixed(4) : "—"}
                 </div>
                 <p className="text-xs text-muted-foreground">
                   Average clustering coefficient
@@ -909,15 +909,15 @@ export default function Networks() {
                         <dl className="space-y-2 text-sm">
                           <div className="flex justify-between">
                             <dt className="text-muted-foreground">Largest Cluster Size</dt>
-                            <dd className="font-medium">{metrics.networkLevel.largestClusterSize}</dd>
+                            <dd className="font-medium">{metrics.networkLevel.largestClusterSize ?? "—"}</dd>
                           </div>
                           <div className="flex justify-between">
                             <dt className="text-muted-foreground">Avg Shortest Path (LCC)</dt>
-                            <dd className="font-medium">{metrics.networkLevel.avgShortestPath.toFixed(4)}</dd>
+                            <dd className="font-medium">{metrics.networkLevel.avgShortestPath != null ? metrics.networkLevel.avgShortestPath.toFixed(4) : "—"}</dd>
                           </div>
                           <div className="flex justify-between">
                             <dt className="text-muted-foreground">Avg Clustering Coefficient</dt>
-                            <dd className="font-medium">{metrics.networkLevel.avgClustering.toFixed(4)}</dd>
+                            <dd className="font-medium">{metrics.networkLevel.avgClustering != null ? metrics.networkLevel.avgClustering.toFixed(4) : "—"}</dd>
                           </div>
                         </dl>
                       </div>
