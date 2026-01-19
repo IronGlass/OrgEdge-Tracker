@@ -120,14 +120,14 @@ def fetch_relationships_from_db(sector: str,
             placeholders = ",".join(["%s"] * len(edge_types))
             cursor.execute(
                 f"""
-                SELECT source_org, target_org, type, year, "group"
+                SELECT source_org, target_org, type, year, "group", source
                 FROM relationships
                 WHERE "group" = %s AND year >= %s AND year <= %s AND type IN ({placeholders})
             """, (sector, year_start, year_end, *edge_types))
         else:
             cursor.execute(
                 """
-                SELECT source_org, target_org, type, year, "group"
+                SELECT source_org, target_org, type, year, "group", source
                 FROM relationships
                 WHERE "group" = %s AND year >= %s AND year <= %s
             """, (sector, year_start, year_end))
@@ -135,13 +135,14 @@ def fetch_relationships_from_db(sector: str,
 
         relationships = []
         for row in rows:
-            source, target, rel_type, year, group = row
+            source_org, target_org, rel_type, year, group, source_name = row
             relationships.append({
-                "source": source.strip() if source else source,
-                "target": target.strip() if target else target,
+                "source": source_org.strip() if source_org else source_org,
+                "target": target_org.strip() if target_org else target_org,
                 "type": rel_type,
                 "year": year,
                 "group": group,
+                "source_name": source_name,
             })
         return relationships
     except Exception as e:
@@ -478,6 +479,7 @@ def build_graph(relationships: list) -> nx.Graph:
     If multiple DIFFERENT types of edges exist between the same node pair,
     they are consolidated into a single edge with type 'Multiple'.
     Multiple edges of the same type are kept as that single type.
+    Also stores source_names for community analysis.
     """
     G = nx.Graph()
     node_attributes = get_node_attributes()
@@ -489,17 +491,20 @@ def build_graph(relationships: list) -> nx.Graph:
         target = rel["target"].strip() if rel["target"] else rel["target"]
         edge_key = tuple(sorted([source, target]))
         rel_type = rel["type"]
+        source_name = rel.get("source_name", "")
 
         if edge_key not in edge_info_map:
-            edge_info_map[edge_key] = {"types": set()}
+            edge_info_map[edge_key] = {"types": set(), "source_names": []}
         edge_info_map[edge_key]["types"].add(rel_type)
+        if source_name:
+            edge_info_map[edge_key]["source_names"].append(source_name)
 
     for (source, target), info in edge_info_map.items():
         if len(info["types"]) > 1:
             edge_type = "Multiple"
         else:
             edge_type = list(info["types"])[0]
-        G.add_edge(source, target, type=edge_type)
+        G.add_edge(source, target, type=edge_type, source_names=info["source_names"])
 
     for node in G.nodes():
         if not node or not node.strip():
@@ -787,15 +792,24 @@ def compute_community_details(G: nx.Graph) -> list:
         # Sort actor types by count descending
         sorted_actor_types = sorted(actor_types.items(), key=lambda x: -x[1])
         
-        # 2. Find primary connection sources (strip years from edge types)
+        # 2. Find primary connection sources (use specific event names, strip years)
         connection_sources = {}
         for u, v, data in G.edges(data=True):
             # Only count edges where both nodes are in this community
             if node_community.get(u) == comm_id and node_community.get(v) == comm_id:
-                edge_type = data.get("type", "Unknown")
-                # Strip year suffix (e.g., "Conference 2019" -> "Conference")
-                base_type = re.sub(r'\s*\d{4}$', '', edge_type)
-                connection_sources[base_type] = connection_sources.get(base_type, 0) + 1
+                source_names = data.get("source_names", [])
+                if source_names:
+                    # Use specific source names (e.g., "ITAA 2023", "ATA 2019")
+                    for source_name in source_names:
+                        if source_name:
+                            # Strip year suffix (e.g., "ITAA 2023" -> "ITAA")
+                            base_name = re.sub(r'\s*\d{4}$', '', source_name).strip()
+                            if base_name:
+                                connection_sources[base_name] = connection_sources.get(base_name, 0) + 1
+                else:
+                    # Fallback to edge type if no source names
+                    edge_type = data.get("type", "Unknown")
+                    connection_sources[edge_type] = connection_sources.get(edge_type, 0) + 1
         
         # Sort connection sources by count descending
         sorted_connections = sorted(connection_sources.items(), key=lambda x: -x[1])
