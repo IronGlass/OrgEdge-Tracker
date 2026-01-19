@@ -2025,6 +2025,9 @@ def export_to_excel(metrics: dict, sector: str, year_start: int,
         ("Modularity", network_data.get("modularity", 0)),
         ("Number of Communities", network_data.get("numCommunities", 0)),
         ("Connected Components", network_data.get("numComponents", 0)),
+        ("Largest Cluster Size", network_data.get("largestClusterSize", 0)),
+        ("Avg Shortest Path (LCC)", network_data.get("avgShortestPath", 0)),
+        ("Avg Clustering Coefficient", network_data.get("avgClustering", 0)),
     ]
 
     for i, (label, value) in enumerate(metrics_map, start=6):
