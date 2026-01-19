@@ -758,12 +758,8 @@ def compute_node_metrics(G: nx.Graph) -> list:
     return node_metrics
 
 
-def compute_community_details(G: nx.Graph, relationships: list = None) -> list:
-    """Compute detailed information about each community.
-    
-    Uses the graph for community assignments and node metrics, but counts
-    ALL relationship instances from raw data for connection sources.
-    """
+def compute_community_details(G: nx.Graph) -> list:
+    """Compute detailed information about each community."""
     import re
     
     if G.number_of_nodes() == 0:
@@ -782,14 +778,10 @@ def compute_community_details(G: nx.Graph, relationships: list = None) -> list:
             communities[comm_id] = []
         communities[comm_id].append(node)
     
-    # Build a set of members per community for fast lookup
-    community_member_sets = {comm_id: set(members) for comm_id, members in communities.items()}
-    
     community_details = []
     
     for comm_id in sorted(communities.keys()):
         members = communities[comm_id]
-        member_set = community_member_sets[comm_id]
         
         # 1. Count actor types in this community
         actor_types = {}
@@ -800,38 +792,24 @@ def compute_community_details(G: nx.Graph, relationships: list = None) -> list:
         # Sort actor types by count descending
         sorted_actor_types = sorted(actor_types.items(), key=lambda x: -x[1])
         
-        # 2. Find primary connection sources from RAW relationships (all instances)
+        # 2. Find primary connection sources (use specific event names, strip years)
         connection_sources = {}
-        if relationships:
-            for rel in relationships:
-                source = rel["source"].strip() if rel["source"] else rel["source"]
-                target = rel["target"].strip() if rel["target"] else rel["target"]
-                # Only count if both orgs are in this community
-                if source in member_set and target in member_set:
-                    source_name = rel.get("source_name", "")
-                    if source_name:
-                        # Strip year suffix (e.g., "ITAA 2023" -> "ITAA")
-                        base_name = re.sub(r'\s*\d{4}$', '', source_name).strip()
-                        if base_name:
-                            connection_sources[base_name] = connection_sources.get(base_name, 0) + 1
-                    else:
-                        # Fallback to relationship type
-                        rel_type = rel.get("type", "Unknown")
-                        connection_sources[rel_type] = connection_sources.get(rel_type, 0) + 1
-        else:
-            # Fallback to graph edges if no relationships provided
-            for u, v, data in G.edges(data=True):
-                if node_community.get(u) == comm_id and node_community.get(v) == comm_id:
-                    source_names = data.get("source_names", [])
-                    if source_names:
-                        for source_name in source_names:
-                            if source_name:
-                                base_name = re.sub(r'\s*\d{4}$', '', source_name).strip()
-                                if base_name:
-                                    connection_sources[base_name] = connection_sources.get(base_name, 0) + 1
-                    else:
-                        edge_type = data.get("type", "Unknown")
-                        connection_sources[edge_type] = connection_sources.get(edge_type, 0) + 1
+        for u, v, data in G.edges(data=True):
+            # Only count edges where both nodes are in this community
+            if node_community.get(u) == comm_id and node_community.get(v) == comm_id:
+                source_names = data.get("source_names", [])
+                if source_names:
+                    # Use specific source names (e.g., "ITAA 2023", "ATA 2019")
+                    for source_name in source_names:
+                        if source_name:
+                            # Strip year suffix (e.g., "ITAA 2023" -> "ITAA")
+                            base_name = re.sub(r'\s*\d{4}$', '', source_name).strip()
+                            if base_name:
+                                connection_sources[base_name] = connection_sources.get(base_name, 0) + 1
+                else:
+                    # Fallback to edge type if no source names
+                    edge_type = data.get("type", "Unknown")
+                    connection_sources[edge_type] = connection_sources.get(edge_type, 0) + 1
         
         # Sort connection sources by count descending
         sorted_connections = sorted(connection_sources.items(), key=lambda x: -x[1])
@@ -880,7 +858,7 @@ def analyze_network(sector: str,
 
     network_metrics = compute_network_metrics(G)
     node_metrics = compute_node_metrics(G)
-    community_details = compute_community_details(G, relationships)
+    community_details = compute_community_details(G)
 
     return {
         "networkLevel": network_metrics,
