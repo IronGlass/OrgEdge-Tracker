@@ -970,7 +970,13 @@ def render_graph(sector: str,
     intl_suffix = " (International: Grey)" if grey_international else ""
     num_nodes = G.number_of_nodes()
     num_edges = G.number_of_edges()
-    title_text = f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}\nNodes: {num_nodes}  |  Edges: {num_edges}"
+    
+    # Count international nodes if grey_international is enabled
+    if grey_international:
+        num_intl = sum(1 for node in G.nodes() if not is_usa_country(G.nodes[node].get("country", "USA")))
+        title_text = f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}\nNodes: {num_nodes}  |  Intl: {num_intl}  |  Edges: {num_edges}"
+    else:
+        title_text = f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}\nNodes: {num_nodes}  |  Edges: {num_edges}"
     ax.set_title(title_text, fontsize=16, fontweight='bold', pad=20)
     ax.axis('off')
 
@@ -1574,7 +1580,13 @@ def render_base_network(sector: str,
     intl_suffix = " (International: Grey)" if grey_international else ""
     num_nodes = G.number_of_nodes()
     num_edges = G.number_of_edges()
-    title_text = f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}\nNodes: {num_nodes}  |  Edges: {num_edges}"
+    
+    # Count international nodes if grey_international is enabled
+    if grey_international:
+        num_intl = sum(1 for node in G.nodes() if not is_usa_country(G.nodes[node].get("country", "USA")))
+        title_text = f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}\nNodes: {num_nodes}  |  Intl: {num_intl}  |  Edges: {num_edges}"
+    else:
+        title_text = f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}\nNodes: {num_nodes}  |  Edges: {num_edges}"
     ax.set_title(title_text, fontsize=16, fontweight='bold', pad=20)
     ax.axis('off')
 
