@@ -1721,7 +1721,6 @@ def render_graph_enhanced(sector: str,
         f"Modularity: {network_metrics['modularity']:.4f}\n"
         f"Communities: {network_metrics['numCommunities']}\n"
         f"Components: {network_metrics['numComponents']}\n"
-        f"Largest Cluster: {network_metrics.get('largestClusterSize', 0)}\n"
         f"Avg Path (LCC): {network_metrics.get('avgShortestPath', 0):.3f}\n"
         f"Avg Clustering: {network_metrics.get('avgClustering', 0):.4f}")
     img_ax.text(0.01,
@@ -1928,7 +1927,6 @@ def render_graph_enhanced_community(sector: str,
         f"Modularity: {network_metrics['modularity']:.4f}\n"
         f"Communities: {network_metrics['numCommunities']}\n"
         f"Components: {network_metrics['numComponents']}\n"
-        f"Largest Cluster: {network_metrics.get('largestClusterSize', 0)}\n"
         f"Avg Path (LCC): {network_metrics.get('avgShortestPath', 0):.3f}\n"
         f"Avg Clustering: {network_metrics.get('avgClustering', 0):.4f}")
     img_ax.text(0.98, 0.58, network_metrics_text,
