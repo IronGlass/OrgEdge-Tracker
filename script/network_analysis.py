@@ -753,6 +753,86 @@ def compute_node_metrics(G: nx.Graph) -> list:
     return node_metrics
 
 
+def compute_community_details(G: nx.Graph) -> list:
+    """Compute detailed information about each community."""
+    import re
+    
+    if G.number_of_nodes() == 0:
+        return []
+    
+    # Get community assignments
+    node_community = get_communities(G)
+    
+    # Get degree centrality for finding key nodes
+    degree_cent = nx.degree_centrality(G)
+    
+    # Group nodes by community
+    communities = {}
+    for node, comm_id in node_community.items():
+        if comm_id not in communities:
+            communities[comm_id] = []
+        communities[comm_id].append(node)
+    
+    community_details = []
+    
+    for comm_id in sorted(communities.keys()):
+        members = communities[comm_id]
+        
+        # 1. Count actor types in this community
+        actor_types = {}
+        for node in members:
+            node_type = G.nodes[node].get("type", "Unknown")
+            actor_types[node_type] = actor_types.get(node_type, 0) + 1
+        
+        # Sort actor types by count descending
+        sorted_actor_types = sorted(actor_types.items(), key=lambda x: -x[1])
+        
+        # 2. Find primary connection sources (strip years from edge types)
+        connection_sources = {}
+        for u, v, data in G.edges(data=True):
+            # Only count edges where both nodes are in this community
+            if node_community.get(u) == comm_id and node_community.get(v) == comm_id:
+                edge_type = data.get("type", "Unknown")
+                # Strip year suffix (e.g., "Conference 2019" -> "Conference")
+                base_type = re.sub(r'\s*\d{4}$', '', edge_type)
+                connection_sources[base_type] = connection_sources.get(base_type, 0) + 1
+        
+        # Sort connection sources by count descending
+        sorted_connections = sorted(connection_sources.items(), key=lambda x: -x[1])
+        
+        # 3. Find key nodes (top 3 by degree centrality within community)
+        member_centrality = [(node, degree_cent.get(node, 0)) for node in members]
+        member_centrality.sort(key=lambda x: -x[1])
+        key_nodes = [{"name": node, "centrality": cent} for node, cent in member_centrality[:3]]
+        
+        # 4. Count internal vs external edges
+        internal_edges = 0
+        external_edges = 0
+        for node in members:
+            for neighbor in G.neighbors(node):
+                if node_community.get(neighbor) == comm_id:
+                    internal_edges += 1
+                else:
+                    external_edges += 1
+        # Each internal edge is counted twice (once from each end), so divide by 2
+        internal_edges = internal_edges // 2
+        
+        community_details.append({
+            "communityId": comm_id + 1,  # 1-indexed for display
+            "size": len(members),
+            "actorTypes": [{"type": t, "count": c} for t, c in sorted_actor_types],
+            "connectionSources": [{"source": s, "count": c} for s, c in sorted_connections],
+            "keyNodes": key_nodes,
+            "internalEdges": internal_edges,
+            "externalEdges": external_edges,
+        })
+    
+    # Sort by community size descending
+    community_details.sort(key=lambda x: -x["size"])
+    
+    return community_details
+
+
 def analyze_network(sector: str,
                     year_start: int,
                     year_end: int,
@@ -764,10 +844,12 @@ def analyze_network(sector: str,
 
     network_metrics = compute_network_metrics(G)
     node_metrics = compute_node_metrics(G)
+    community_details = compute_community_details(G)
 
     return {
         "networkLevel": network_metrics,
         "nodeLevel": node_metrics,
+        "communityDetails": community_details,
     }
 
 

@@ -46,6 +46,16 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 
+interface CommunityDetail {
+  communityId: number;
+  size: number;
+  actorTypes: Array<{ type: string; count: number }>;
+  connectionSources: Array<{ source: string; count: number }>;
+  keyNodes: Array<{ name: string; centrality: number }>;
+  internalEdges: number;
+  externalEdges: number;
+}
+
 interface NetworkMetrics {
   networkLevel: {
     density: number;
@@ -68,6 +78,7 @@ interface NetworkMetrics {
     clustering: number;
     community: number;
   }>;
+  communityDetails?: CommunityDetail[];
 }
 
 type SectorType = "e-textiles" | "sustainable";
@@ -874,62 +885,158 @@ export default function Networks() {
                       Run an analysis to see summary statistics
                     </p>
                   ) : (
-                    <div className="grid grid-cols-3 gap-6">
-                      <div className="space-y-4">
-                        <h4 className="font-medium">Network Structure</h4>
-                        <dl className="space-y-2 text-sm">
-                          <div className="flex justify-between">
-                            <dt className="text-muted-foreground">Total Nodes</dt>
-                            <dd className="font-medium">{metrics.networkLevel.numNodes}</dd>
-                          </div>
-                          <div className="flex justify-between">
-                            <dt className="text-muted-foreground">Total Edges</dt>
-                            <dd className="font-medium">{metrics.networkLevel.numEdges}</dd>
-                          </div>
-                          <div className="flex justify-between">
-                            <dt className="text-muted-foreground">Network Density</dt>
-                            <dd className="font-medium">{metrics.networkLevel.density.toFixed(4)}</dd>
-                          </div>
-                          <div className="flex justify-between">
-                            <dt className="text-muted-foreground">Connected Components</dt>
-                            <dd className="font-medium">{metrics.networkLevel.numComponents}</dd>
-                          </div>
-                        </dl>
+                    <div className="space-y-8">
+                      <div className="grid grid-cols-3 gap-6">
+                        <div className="space-y-4">
+                          <h4 className="font-medium">Network Structure</h4>
+                          <dl className="space-y-2 text-sm">
+                            <div className="flex justify-between">
+                              <dt className="text-muted-foreground">Total Nodes</dt>
+                              <dd className="font-medium">{metrics.networkLevel.numNodes}</dd>
+                            </div>
+                            <div className="flex justify-between">
+                              <dt className="text-muted-foreground">Total Edges</dt>
+                              <dd className="font-medium">{metrics.networkLevel.numEdges}</dd>
+                            </div>
+                            <div className="flex justify-between">
+                              <dt className="text-muted-foreground">Network Density</dt>
+                              <dd className="font-medium">{metrics.networkLevel.density.toFixed(4)}</dd>
+                            </div>
+                            <div className="flex justify-between">
+                              <dt className="text-muted-foreground">Connected Components</dt>
+                              <dd className="font-medium">{metrics.networkLevel.numComponents}</dd>
+                            </div>
+                          </dl>
+                        </div>
+                        <div className="space-y-4">
+                          <h4 className="font-medium">Community Detection</h4>
+                          <dl className="space-y-2 text-sm">
+                            <div className="flex justify-between">
+                              <dt className="text-muted-foreground">Number of Communities</dt>
+                              <dd className="font-medium">{metrics.networkLevel.numCommunities}</dd>
+                            </div>
+                            <div className="flex justify-between">
+                              <dt className="text-muted-foreground">Modularity Score</dt>
+                              <dd className="font-medium">{metrics.networkLevel.modularity.toFixed(4)}</dd>
+                            </div>
+                            <div className="flex justify-between">
+                              <dt className="text-muted-foreground">Centralization</dt>
+                              <dd className="font-medium">{metrics.networkLevel.centralization.toFixed(4)}</dd>
+                            </div>
+                          </dl>
+                        </div>
+                        <div className="space-y-4">
+                          <h4 className="font-medium">Connectivity & Clustering</h4>
+                          <dl className="space-y-2 text-sm">
+                            <div className="flex justify-between">
+                              <dt className="text-muted-foreground">Largest Cluster Size</dt>
+                              <dd className="font-medium">{metrics.networkLevel.largestClusterSize ?? "—"}</dd>
+                            </div>
+                            <div className="flex justify-between">
+                              <dt className="text-muted-foreground">Avg Shortest Path (LCC)</dt>
+                              <dd className="font-medium">{metrics.networkLevel.avgShortestPath != null ? metrics.networkLevel.avgShortestPath.toFixed(4) : "—"}</dd>
+                            </div>
+                            <div className="flex justify-between">
+                              <dt className="text-muted-foreground">Avg Clustering Coefficient</dt>
+                              <dd className="font-medium">{metrics.networkLevel.avgClustering != null ? metrics.networkLevel.avgClustering.toFixed(4) : "—"}</dd>
+                            </div>
+                          </dl>
+                        </div>
                       </div>
-                      <div className="space-y-4">
-                        <h4 className="font-medium">Community Detection</h4>
-                        <dl className="space-y-2 text-sm">
-                          <div className="flex justify-between">
-                            <dt className="text-muted-foreground">Number of Communities</dt>
-                            <dd className="font-medium">{metrics.networkLevel.numCommunities}</dd>
+
+                      {metrics.communityDetails && metrics.communityDetails.length > 0 && (
+                        <div className="space-y-4" data-testid="community-details-section">
+                          <h4 className="font-medium text-lg border-b pb-2" data-testid="text-community-details-header">Community Details</h4>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {metrics.communityDetails.map((community) => (
+                              <div 
+                                key={community.communityId} 
+                                className="border rounded-lg p-4 space-y-3"
+                                data-testid={`card-community-${community.communityId}`}
+                              >
+                                <div className="flex items-center justify-between">
+                                  <h5 className="font-semibold" data-testid={`text-community-title-${community.communityId}`}>
+                                    Community {community.communityId}
+                                  </h5>
+                                  <span 
+                                    className="text-sm bg-secondary px-2 py-1 rounded-full"
+                                    data-testid={`text-community-size-${community.communityId}`}
+                                  >
+                                    {community.size} members
+                                  </span>
+                                </div>
+                                
+                                <div className="space-y-2">
+                                  <div>
+                                    <span className="text-xs text-muted-foreground uppercase tracking-wide" data-testid={`label-actor-types-${community.communityId}`}>Actor Types</span>
+                                    <div className="flex flex-wrap gap-1 mt-1">
+                                      {community.actorTypes.map((at, idx) => (
+                                        <span 
+                                          key={idx} 
+                                          className="text-xs bg-blue-100 text-blue-800 px-2 py-0.5 rounded"
+                                          data-testid={`tag-actor-type-${community.communityId}-${idx}`}
+                                        >
+                                          {at.type}: {at.count}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  </div>
+                                  
+                                  <div>
+                                    <span className="text-xs text-muted-foreground uppercase tracking-wide" data-testid={`label-connection-sources-${community.communityId}`}>Primary Connection Sources</span>
+                                    <div className="flex flex-wrap gap-1 mt-1">
+                                      {community.connectionSources.length > 0 ? (
+                                        community.connectionSources.slice(0, 5).map((cs, idx) => (
+                                          <span 
+                                            key={idx} 
+                                            className="text-xs bg-green-100 text-green-800 px-2 py-0.5 rounded"
+                                            data-testid={`tag-connection-source-${community.communityId}-${idx}`}
+                                          >
+                                            {cs.source}: {cs.count}
+                                          </span>
+                                        ))
+                                      ) : (
+                                        <span className="text-xs text-muted-foreground" data-testid={`text-no-connections-${community.communityId}`}>No internal connections</span>
+                                      )}
+                                    </div>
+                                  </div>
+                                  
+                                  <div>
+                                    <span className="text-xs text-muted-foreground uppercase tracking-wide" data-testid={`label-key-nodes-${community.communityId}`}>Key Nodes (by centrality)</span>
+                                    <div className="text-sm mt-1 space-y-0.5">
+                                      {community.keyNodes.map((kn, idx) => (
+                                        <div 
+                                          key={idx} 
+                                          className="flex justify-between text-xs"
+                                          data-testid={`text-key-node-${community.communityId}-${idx}`}
+                                        >
+                                          <span className="truncate max-w-[200px]">{kn.name}</span>
+                                          <span className="text-muted-foreground ml-2">{kn.centrality.toFixed(4)}</span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                  
+                                  <div className="flex gap-4 text-xs pt-2 border-t">
+                                    <span>
+                                      <span className="text-muted-foreground">Internal edges:</span>{" "}
+                                      <span className="font-medium" data-testid={`text-internal-edges-${community.communityId}`}>
+                                        {community.internalEdges}
+                                      </span>
+                                    </span>
+                                    <span>
+                                      <span className="text-muted-foreground">External edges:</span>{" "}
+                                      <span className="font-medium" data-testid={`text-external-edges-${community.communityId}`}>
+                                        {community.externalEdges}
+                                      </span>
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
                           </div>
-                          <div className="flex justify-between">
-                            <dt className="text-muted-foreground">Modularity Score</dt>
-                            <dd className="font-medium">{metrics.networkLevel.modularity.toFixed(4)}</dd>
-                          </div>
-                          <div className="flex justify-between">
-                            <dt className="text-muted-foreground">Centralization</dt>
-                            <dd className="font-medium">{metrics.networkLevel.centralization.toFixed(4)}</dd>
-                          </div>
-                        </dl>
-                      </div>
-                      <div className="space-y-4">
-                        <h4 className="font-medium">Connectivity & Clustering</h4>
-                        <dl className="space-y-2 text-sm">
-                          <div className="flex justify-between">
-                            <dt className="text-muted-foreground">Largest Cluster Size</dt>
-                            <dd className="font-medium">{metrics.networkLevel.largestClusterSize ?? "—"}</dd>
-                          </div>
-                          <div className="flex justify-between">
-                            <dt className="text-muted-foreground">Avg Shortest Path (LCC)</dt>
-                            <dd className="font-medium">{metrics.networkLevel.avgShortestPath != null ? metrics.networkLevel.avgShortestPath.toFixed(4) : "—"}</dd>
-                          </div>
-                          <div className="flex justify-between">
-                            <dt className="text-muted-foreground">Avg Clustering Coefficient</dt>
-                            <dd className="font-medium">{metrics.networkLevel.avgClustering != null ? metrics.networkLevel.avgClustering.toFixed(4) : "—"}</dd>
-                          </div>
-                        </dl>
-                      </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </CardContent>
