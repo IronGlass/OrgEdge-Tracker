@@ -642,6 +642,9 @@ def compute_network_metrics(G: nx.Graph) -> dict:
             "numComponents": 0,
             "numNodes": 0,
             "numEdges": 0,
+            "largestClusterSize": 0,
+            "avgShortestPath": 0,
+            "avgClustering": 0,
         }
 
     density = nx.density(G)
@@ -666,6 +669,27 @@ def compute_network_metrics(G: nx.Graph) -> dict:
 
     num_components = nx.number_connected_components(G)
 
+    # Largest Connected Cluster (LCC)
+    try:
+        largest_cc = max(nx.connected_components(G), key=len)
+        largest_cluster_size = len(largest_cc)
+        G_lcc = G.subgraph(largest_cc)
+        
+        # Average Shortest Path Length (for LCC only, since it requires connectivity)
+        if largest_cluster_size > 1:
+            avg_shortest_path = nx.average_shortest_path_length(G_lcc)
+        else:
+            avg_shortest_path = 0
+    except:
+        largest_cluster_size = 0
+        avg_shortest_path = 0
+
+    # Average Clustering Coefficient
+    try:
+        avg_clustering = nx.average_clustering(G)
+    except:
+        avg_clustering = 0
+
     return {
         "density": density,
         "centralization": centralization,
@@ -674,6 +698,9 @@ def compute_network_metrics(G: nx.Graph) -> dict:
         "numComponents": num_components,
         "numNodes": G.number_of_nodes(),
         "numEdges": G.number_of_edges(),
+        "largestClusterSize": largest_cluster_size,
+        "avgShortestPath": avg_shortest_path,
+        "avgClustering": avg_clustering,
     }
 
 
