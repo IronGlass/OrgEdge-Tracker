@@ -669,6 +669,25 @@ export async function registerRoutes(
     }
   });
 
+  // Network analysis progress endpoint
+  app.get("/api/network/progress", async (_req, res) => {
+    try {
+      const fs = await import("fs/promises");
+      const progressFile = "/tmp/network_analysis_progress.json";
+      
+      try {
+        const data = await fs.readFile(progressFile, "utf-8");
+        const progress = JSON.parse(data);
+        res.json(progress);
+      } catch {
+        // No progress file means analysis not running or completed
+        res.json({ status: "idle", step: "", percentage: 0, detail: "" });
+      }
+    } catch (error) {
+      res.json({ status: "idle", step: "", percentage: 0, detail: "" });
+    }
+  });
+
   app.post("/api/network/analyze", async (req, res) => {
     try {
       const { sector, yearStart, yearEnd, edgeTypes } = req.body;

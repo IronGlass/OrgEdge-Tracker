@@ -44,7 +44,16 @@ import {
   CircleDot,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
+
+interface AnalysisProgress {
+  step: string;
+  percentage: number;
+  detail: string;
+  status: "running" | "idle" | "completed";
+  startTime?: number;
+}
 
 interface CommunityDetail {
   communityId: number;
@@ -154,6 +163,47 @@ export default function Networks() {
   const [currentSlide, setCurrentSlide] = React.useState(0);
   const [sortColumn, setSortColumn] = React.useState<SortColumn>(null);
   const [sortDirection, setSortDirection] = React.useState<SortDirection>("desc");
+  const [progress, setProgress] = React.useState<AnalysisProgress>({
+    step: "",
+    percentage: 0,
+    detail: "",
+    status: "idle"
+  });
+  // Track when current analysis started to filter stale progress
+  const analysisStartTimeRef = React.useRef<number>(0);
+
+  // Poll for progress updates while analyzing
+  React.useEffect(() => {
+    let intervalId: NodeJS.Timeout | null = null;
+    
+    if (isAnalyzing) {
+      // Record when this analysis started (minus small buffer for timing)
+      analysisStartTimeRef.current = Date.now() - 1000;
+      
+      intervalId = setInterval(async () => {
+        try {
+          const response = await fetch("/api/network/progress");
+          if (response.ok) {
+            const data = await response.json();
+            // Only accept progress from current or newer analysis run
+            const progressStartTime = data.startTime || 0;
+            if ((data.status === "running" || data.status === "completed") && 
+                progressStartTime >= analysisStartTimeRef.current) {
+              setProgress(data);
+            }
+          }
+        } catch {
+          // Ignore polling errors
+        }
+      }, 500);
+    } else {
+      setProgress({ step: "", percentage: 0, detail: "", status: "idle" });
+    }
+    
+    return () => {
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, [isAnalyzing]);
 
   const sortedNodeMetrics = React.useMemo(() => {
     if (!metrics?.nodeLevel || !sortColumn) return metrics?.nodeLevel || [];
@@ -1073,6 +1123,32 @@ export default function Networks() {
           </Tabs>
         </div>
       </div>
+
+      {/* Floating Progress Indicator */}
+      {isAnalyzing && (
+        <div 
+          className="fixed bottom-4 right-4 w-80 bg-background border rounded-lg shadow-lg p-4 z-50"
+          data-testid="progress-indicator"
+        >
+          <div className="flex items-center gap-3 mb-2">
+            <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            <div className="flex-1">
+              <div className="font-medium text-sm" data-testid="progress-step">
+                {progress.step || "Starting analysis..."}
+              </div>
+              {progress.detail && (
+                <div className="text-xs text-muted-foreground" data-testid="progress-detail">
+                  {progress.detail}
+                </div>
+              )}
+            </div>
+          </div>
+          <Progress value={progress.percentage} className="h-2" data-testid="progress-bar" />
+          <div className="text-xs text-muted-foreground text-right mt-1">
+            {progress.percentage}%
+          </div>
+        </div>
+      )}
     </div>
   );
 }

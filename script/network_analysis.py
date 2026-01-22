@@ -9,7 +9,48 @@ import sys
 import os
 import base64
 import math
+import tempfile
 from io import BytesIO
+
+# Progress tracking file path
+PROGRESS_FILE = "/tmp/network_analysis_progress.json"
+
+import time
+
+# Global start timestamp for current analysis
+_analysis_start_time = 0
+
+def update_progress(step: str, percentage: int, detail: str = ""):
+    """Write progress update to a JSON file for the frontend to poll."""
+    global _analysis_start_time
+    try:
+        progress_data = {
+            "step": step,
+            "percentage": percentage,
+            "detail": detail,
+            "status": "running",
+            "startTime": _analysis_start_time
+        }
+        with open(PROGRESS_FILE, 'w') as f:
+            json.dump(progress_data, f)
+    except Exception as e:
+        print(f"Error writing progress: {e}", file=sys.stderr)
+
+def clear_progress():
+    """Mark progress as completed when analysis finishes."""
+    global _analysis_start_time
+    try:
+        progress_data = {
+            "step": "Complete",
+            "percentage": 100,
+            "detail": "Analysis finished",
+            "status": "completed",
+            "startTime": _analysis_start_time
+        }
+        with open(PROGRESS_FILE, 'w') as f:
+            json.dump(progress_data, f)
+    except Exception:
+        pass
 
 import matplotlib
 
@@ -635,7 +676,7 @@ def generate_community_colors(node_community: dict) -> dict:
 
 
 def compute_network_metrics(G: nx.Graph) -> dict:
-    """Compute network-level metrics."""
+    """Compute network-level metrics with progress tracking."""
     n = G.number_of_nodes()
 
     if n == 0:
@@ -653,8 +694,12 @@ def compute_network_metrics(G: nx.Graph) -> dict:
             "sigma": None,
         }
 
+    # Step 1: Network Density (5%)
+    update_progress("Calculating network density", 5, f"Analyzing {n} nodes")
     density = nx.density(G)
 
+    # Step 2: Centralization (10%)
+    update_progress("Calculating degree centralization", 10)
     degrees = dict(G.degree())
     max_degree = max(degrees.values()) if degrees else 0
     if n > 2:
@@ -663,6 +708,8 @@ def compute_network_metrics(G: nx.Graph) -> dict:
     else:
         centralization = 0
 
+    # Step 3: Community Detection (20%)
+    update_progress("Detecting communities", 20, "Running modularity optimization")
     try:
         communities_gen = community.greedy_modularity_communities(G)
         communities_list = list(communities_gen)
@@ -673,9 +720,13 @@ def compute_network_metrics(G: nx.Graph) -> dict:
         modularity = 0
         num_communities = 0
 
+    # Step 4: Connected Components (25%)
+    update_progress("Finding connected components", 25)
     num_components = nx.number_connected_components(G)
 
-    # Largest Connected Cluster (LCC)
+    # Step 5: Largest Connected Cluster & Path Length (35%)
+    update_progress("Computing shortest paths", 35, "Analyzing largest cluster")
+    G_lcc = None
     try:
         largest_cc = max(nx.connected_components(G), key=len)
         largest_cluster_size = len(largest_cc)
@@ -683,6 +734,7 @@ def compute_network_metrics(G: nx.Graph) -> dict:
         
         # Average Shortest Path Length (for LCC only, since it requires connectivity)
         if largest_cluster_size > 1:
+            update_progress("Computing average path length", 40, f"LCC has {largest_cluster_size} nodes")
             avg_shortest_path = nx.average_shortest_path_length(G_lcc)
         else:
             avg_shortest_path = 0
@@ -690,23 +742,63 @@ def compute_network_metrics(G: nx.Graph) -> dict:
         largest_cluster_size = 0
         avg_shortest_path = 0
 
-    # Average Clustering Coefficient
+    # Step 6: Clustering Coefficient (45%)
+    update_progress("Calculating clustering coefficient", 45)
     try:
         avg_clustering = nx.average_clustering(G)
     except:
         avg_clustering = 0
 
-    # Small-World Coefficient (Sigma)
+    # Step 7: Small-World Coefficient (Sigma) - 50% to 95%
     # sigma > 1 indicates small-world properties (high clustering + short paths)
     # Only compute for connected graphs with sufficient size
     sigma = None
+    nrand = 5  # Number of random graphs to generate
     try:
         if largest_cluster_size >= 10 and G_lcc is not None:
-            # Use smaller niter and nrand for faster computation
-            sigma = nx.sigma(G_lcc, niter=10, nrand=5, seed=42)
+            update_progress("Computing small-world coefficient", 50, "Preparing sigma calculation")
+            
+            # Custom sigma calculation with progress reporting
+            # Based on nx.sigma but with progress updates for each random graph
+            import random
+            niter = 10
+            
+            # Calculate actual network metrics
+            update_progress("Computing small-world coefficient", 55, "Calculating network clustering")
+            C = nx.average_clustering(G_lcc)
+            
+            update_progress("Computing small-world coefficient", 60, "Calculating network path length")
+            L = nx.average_shortest_path_length(G_lcc)
+            
+            # Generate random graphs and compute their metrics
+            randMetrics = {"C": [], "L": []}
+            rng = random.Random(42)
+            
+            for i in range(nrand):
+                progress_pct = 65 + int((i / nrand) * 25)  # 65% to 90%
+                update_progress("Computing small-world coefficient", progress_pct, 
+                              f"Generating random graph {i+1} of {nrand}")
+                
+                Gr = nx.random_reference(G_lcc, niter=niter, seed=rng)
+                randMetrics["C"].append(nx.average_clustering(Gr))
+                randMetrics["L"].append(nx.average_shortest_path_length(Gr))
+            
+            update_progress("Computing small-world coefficient", 92, "Finalizing sigma calculation")
+            C_rand = sum(randMetrics["C"]) / nrand
+            L_rand = sum(randMetrics["L"]) / nrand
+            
+            # sigma = (C/C_rand) / (L/L_rand)
+            if C_rand > 0 and L_rand > 0:
+                sigma = (C / C_rand) / (L / L_rand)
+            else:
+                sigma = None
+        else:
+            update_progress("Computing small-world coefficient", 92, "Skipping (cluster too small)")
     except Exception as e:
         print(f"Could not compute sigma: {e}", file=sys.stderr)
         sigma = None
+    
+    update_progress("Finalizing metrics", 95)
 
     return {
         "density": density,
@@ -872,14 +964,30 @@ def analyze_network(sector: str,
                     year_start: int,
                     year_end: int,
                     edge_types: list = None) -> dict:
-    """Main analysis function."""
+    """Main analysis function with progress tracking."""
+    global _analysis_start_time
+    # Set start time for this analysis run
+    _analysis_start_time = int(time.time() * 1000)
+    # Initialize progress at start to clear any stale completed status
+    update_progress("Starting analysis", 0, f"Preparing to analyze {sector}")
+    update_progress("Loading relationships", 1, f"Fetching data for {sector}")
     relationships = fetch_relationships(sector, year_start, year_end,
                                         edge_types)
+    
+    update_progress("Building network graph", 3, f"Found {len(relationships)} relationships")
     G = build_graph(relationships)
 
+    # compute_network_metrics handles its own progress (5% to 95%)
     network_metrics = compute_network_metrics(G)
+    
+    update_progress("Computing node metrics", 96, "Calculating centrality measures")
     node_metrics = compute_node_metrics(G)
+    
+    update_progress("Analyzing communities", 98, "Computing community details")
     community_details = compute_community_details(G)
+    
+    update_progress("Complete", 100, "Analysis finished")
+    clear_progress()
 
     return {
         "networkLevel": network_metrics,
