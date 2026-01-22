@@ -752,19 +752,57 @@ def compute_network_metrics(G: nx.Graph) -> dict:
     # Step 7: Small-World Coefficient (Sigma) - 50% to 95%
     # sigma > 1 indicates small-world properties (high clustering + short paths)
     # Only compute for connected graphs with sufficient size
-    # Uses NetworkX sigma() which internally uses degree-preserving random graphs
-    # (nx.random_reference maintains same nodes, edges, and degree sequence)
+    # Custom implementation with progress updates, using degree-preserving random graphs
+    # via nx.random_reference (maintains same nodes, edges, and degree sequence)
     sigma = None
+    nrand = 10  # Number of random graphs to generate
+    niter = 100  # Edge swaps per random graph for degree preservation
     try:
         if largest_cluster_size >= 10 and G_lcc is not None:
+            import random
+            
             update_progress("Computing small-world coefficient", 50, 
-                          "Using degree-preserving random graphs (niter=100, nrand=10)")
+                          f"Calculating clustering for actual network")
             
-            # Use NetworkX's built-in sigma function with specified parameters
-            # sigma() uses random_reference internally which preserves degree sequence
-            sigma = nx.sigma(G_lcc, niter=100, nrand=10, seed=42)
+            # Calculate actual network metrics
+            C = nx.average_clustering(G_lcc)
             
-            update_progress("Computing small-world coefficient", 92, "Sigma calculation complete")
+            update_progress("Computing small-world coefficient", 52, 
+                          f"Calculating path length for actual network")
+            L = nx.average_shortest_path_length(G_lcc)
+            
+            update_progress("Computing small-world coefficient", 55, 
+                          f"Will generate {nrand} degree-preserving random graphs (niter={niter})")
+            
+            # Generate random graphs and compute their metrics
+            randMetrics = {"C": [], "L": []}
+            rng = random.Random(42)
+            
+            for i in range(nrand):
+                # Progress from 55% to 90% across all random graphs
+                progress_pct = 55 + int(((i + 0.5) / nrand) * 35)
+                update_progress("Computing small-world coefficient", progress_pct, 
+                              f"Random graph {i+1}/{nrand}: generating degree-preserving graph")
+                
+                # Generate degree-preserving random graph using random_reference
+                Gr = nx.random_reference(G_lcc, niter=niter, seed=rng)
+                
+                progress_pct = 55 + int(((i + 0.75) / nrand) * 35)
+                update_progress("Computing small-world coefficient", progress_pct, 
+                              f"Random graph {i+1}/{nrand}: computing metrics")
+                
+                randMetrics["C"].append(nx.average_clustering(Gr))
+                randMetrics["L"].append(nx.average_shortest_path_length(Gr))
+            
+            update_progress("Computing small-world coefficient", 92, "Finalizing sigma calculation")
+            C_rand = sum(randMetrics["C"]) / nrand
+            L_rand = sum(randMetrics["L"]) / nrand
+            
+            # sigma = (C/C_rand) / (L/L_rand)
+            if C_rand > 0 and L_rand > 0:
+                sigma = (C / C_rand) / (L / L_rand)
+            else:
+                sigma = None
         else:
             update_progress("Computing small-world coefficient", 92, "Skipping (cluster too small)")
     except Exception as e:
