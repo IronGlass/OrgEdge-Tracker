@@ -690,8 +690,9 @@ export async function registerRoutes(
 
   app.post("/api/network/analyze", async (req, res) => {
     try {
-      const { sector, yearStart, yearEnd, edgeTypes } = req.body;
+      const { sector, yearStart, yearEnd, edgeTypes, includeSigma } = req.body;
       const edgeTypesArg = !Array.isArray(edgeTypes) ? "all" : edgeTypes.length === 0 ? "none" : edgeTypes.join(",");
+      const includeSigmaArg = includeSigma !== false ? "true" : "false";
       
       const pythonProcess = spawn("python", [
         "script/network_analysis.py",
@@ -700,6 +701,7 @@ export async function registerRoutes(
         String(yearStart || 2018),
         String(yearEnd || 2024),
         edgeTypesArg,
+        includeSigmaArg,
       ], {
         cwd: process.cwd(),
         env: process.env,

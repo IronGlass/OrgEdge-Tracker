@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
@@ -157,6 +158,7 @@ export default function Networks() {
   );
   const [isAnalyzing, setIsAnalyzing] = React.useState(false);
   const [isRegeneratingGraph, setIsRegeneratingGraph] = React.useState(false);
+  const [includeSigma, setIncludeSigma] = React.useState(true);
   const [metrics, setMetrics] = React.useState<NetworkMetrics | null>(cached?.metrics || null);
   const [graphImage, setGraphImage] = React.useState<string | null>(cached?.graphImage || null);
   const [graphImageEnhanced, setGraphImageEnhanced] = React.useState<string | null>(null);
@@ -264,6 +266,7 @@ export default function Networks() {
             yearStart: parseInt(yearStart),
             yearEnd: parseInt(yearEnd),
             edgeTypes: selectedEdgeSources,
+            includeSigma,
           }),
         }),
         fetch("/api/network/graph", {
@@ -462,6 +465,17 @@ export default function Networks() {
             <Download className="w-4 h-4" />
             Export to Excel
           </Button>
+          <div className="flex items-center gap-2 mr-2">
+            <Switch
+              id="sigma-toggle"
+              checked={includeSigma}
+              onCheckedChange={setIncludeSigma}
+              data-testid="switch-include-sigma"
+            />
+            <Label htmlFor="sigma-toggle" className="text-sm cursor-pointer">
+              Small-World
+            </Label>
+          </div>
           <Button
             className="gap-2"
             onClick={handleAnalyze}

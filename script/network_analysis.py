@@ -687,7 +687,7 @@ def generate_community_colors(node_community: dict) -> dict:
     return community_colors
 
 
-def compute_network_metrics(G: nx.Graph) -> dict:
+def compute_network_metrics(G: nx.Graph, include_sigma: bool = True) -> dict:
     """Compute network-level metrics with progress tracking."""
     n = G.number_of_nodes()
 
@@ -770,14 +770,16 @@ def compute_network_metrics(G: nx.Graph) -> dict:
     # Uses nx.sigma() with degree-preserving random graphs (nx.random_reference internally)
     sigma = None
     try:
-        if largest_cluster_size >= 10 and G_lcc is not None:
+        if not include_sigma:
+            update_progress("Skipping small-world coefficient", 92, "Sigma calculation disabled")
+        elif largest_cluster_size >= 10 and G_lcc is not None:
             update_progress(
                 "Computing small-world coefficient", 50,
-                "Using nx.sigma(niter=10, nrand=5) - this may take several minutes"
+                "Using nx.sigma(niter=100, nrand=10) - this may take several minutes"
             )
 
             # Use NetworkX's sigma function with specified parameters
-            sigma = nx.sigma(G_lcc, niter=10, nrand=5, seed=None)
+            sigma = nx.sigma(G_lcc, niter=100, nrand=10, seed=None)
 
             update_progress("Computing small-world coefficient", 92,
                             "Sigma calculation complete")
@@ -974,7 +976,8 @@ def compute_community_details(G: nx.Graph) -> list:
 def analyze_network(sector: str,
                     year_start: int,
                     year_end: int,
-                    edge_types: list = None) -> dict:
+                    edge_types: list = None,
+                    include_sigma: bool = True) -> dict:
     """Main analysis function with progress tracking."""
     global _analysis_start_time
     # Set start time for this analysis run
@@ -990,7 +993,7 @@ def analyze_network(sector: str,
     G = build_graph(relationships)
 
     # compute_network_metrics handles its own progress (5% to 95%)
-    network_metrics = compute_network_metrics(G)
+    network_metrics = compute_network_metrics(G, include_sigma)
 
     update_progress("Computing node metrics", 96,
                     "Calculating centrality measures")
@@ -2457,8 +2460,10 @@ def main():
         year_end = int(sys.argv[4]) if len(sys.argv) > 4 else 2024
         edge_types = parse_edge_types(sys.argv[5]) if len(
             sys.argv) > 5 else None
+        include_sigma = sys.argv[6].lower() == "true" if len(
+            sys.argv) > 6 else True
 
-        result = analyze_network(sector, year_start, year_end, edge_types)
+        result = analyze_network(sector, year_start, year_end, edge_types, include_sigma)
         print(json.dumps(result, indent=2))
 
     elif command == "export":
