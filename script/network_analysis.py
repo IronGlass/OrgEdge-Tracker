@@ -650,6 +650,7 @@ def compute_network_metrics(G: nx.Graph) -> dict:
             "largestClusterSize": 0,
             "avgShortestPath": 0,
             "avgClustering": 0,
+            "sigma": None,
         }
 
     density = nx.density(G)
@@ -695,6 +696,18 @@ def compute_network_metrics(G: nx.Graph) -> dict:
     except:
         avg_clustering = 0
 
+    # Small-World Coefficient (Sigma)
+    # sigma > 1 indicates small-world properties (high clustering + short paths)
+    # Only compute for connected graphs with sufficient size
+    sigma = None
+    try:
+        if largest_cluster_size >= 10 and G_lcc is not None:
+            # Use smaller niter and nrand for faster computation
+            sigma = nx.sigma(G_lcc, niter=10, nrand=5, seed=42)
+    except Exception as e:
+        print(f"Could not compute sigma: {e}", file=sys.stderr)
+        sigma = None
+
     return {
         "density": density,
         "centralization": centralization,
@@ -706,6 +719,7 @@ def compute_network_metrics(G: nx.Graph) -> dict:
         "largestClusterSize": largest_cluster_size,
         "avgShortestPath": avg_shortest_path,
         "avgClustering": avg_clustering,
+        "sigma": sigma,
     }
 
 
@@ -2143,6 +2157,7 @@ def export_to_excel(metrics: dict, sector: str, year_start: int,
     ws_network["B5"].font = header_font
 
     network_data = metrics.get("networkLevel", {})
+    sigma_value = network_data.get("sigma")
     metrics_map = [
         ("Number of Nodes", network_data.get("numNodes", 0)),
         ("Number of Edges", network_data.get("numEdges", 0)),
@@ -2154,6 +2169,7 @@ def export_to_excel(metrics: dict, sector: str, year_start: int,
         ("Largest Cluster Size", network_data.get("largestClusterSize", 0)),
         ("Avg Shortest Path (LCC)", network_data.get("avgShortestPath", 0)),
         ("Avg Clustering Coefficient", network_data.get("avgClustering", 0)),
+        ("Small-World Coefficient (Sigma)", sigma_value if sigma_value is not None else "N/A"),
     ]
 
     for i, (label, value) in enumerate(metrics_map, start=6):

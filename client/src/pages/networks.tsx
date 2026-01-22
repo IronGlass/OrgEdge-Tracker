@@ -68,6 +68,7 @@ interface NetworkMetrics {
     largestClusterSize: number;
     avgShortestPath: number;
     avgClustering: number;
+    sigma: number | null;
   };
   nodeLevel: Array<{
     node: string;
@@ -687,6 +688,20 @@ export default function Networks() {
                 </p>
               </CardContent>
             </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Small-World (σ)</CardTitle>
+                <Network className="h-4 w-4 text-indigo-500" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold" data-testid="metric-sigma">
+                  {metrics?.networkLevel?.sigma != null ? metrics.networkLevel.sigma.toFixed(4) : "—"}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  σ {">"} 1 indicates small-world
+                </p>
+              </CardContent>
+            </Card>
           </div>
 
           <Tabs defaultValue="graph" className="w-full">
@@ -948,6 +963,10 @@ export default function Networks() {
                             <div className="flex justify-between">
                               <dt className="text-muted-foreground">Avg Clustering Coefficient</dt>
                               <dd className="font-medium">{metrics.networkLevel.avgClustering != null ? metrics.networkLevel.avgClustering.toFixed(4) : "—"}</dd>
+                            </div>
+                            <div className="flex justify-between">
+                              <dt className="text-muted-foreground">Small-World Coefficient (σ)</dt>
+                              <dd className="font-medium">{metrics.networkLevel.sigma != null ? metrics.networkLevel.sigma.toFixed(4) : "—"}</dd>
                             </div>
                           </dl>
                         </div>
