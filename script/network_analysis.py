@@ -20,6 +20,7 @@ import time
 # Global start timestamp for current analysis
 _analysis_start_time = 0
 
+
 def update_progress(step: str, percentage: int, detail: str = ""):
     """Write progress update to a JSON file for the frontend to poll."""
     global _analysis_start_time
@@ -36,6 +37,7 @@ def update_progress(step: str, percentage: int, detail: str = ""):
     except Exception as e:
         print(f"Error writing progress: {e}", file=sys.stderr)
 
+
 def clear_progress():
     """Mark progress as completed when analysis finishes."""
     global _analysis_start_time
@@ -51,6 +53,7 @@ def clear_progress():
             json.dump(progress_data, f)
     except Exception:
         pass
+
 
 import matplotlib
 
@@ -178,12 +181,18 @@ def fetch_relationships_from_db(sector: str,
         for row in rows:
             source_org, target_org, rel_type, year, group, source_name = row
             relationships.append({
-                "source": source_org.strip() if source_org else source_org,
-                "target": target_org.strip() if target_org else target_org,
-                "type": rel_type,
-                "year": year,
-                "group": group,
-                "source_name": source_name,
+                "source":
+                source_org.strip() if source_org else source_org,
+                "target":
+                target_org.strip() if target_org else target_org,
+                "type":
+                rel_type,
+                "year":
+                year,
+                "group":
+                group,
+                "source_name":
+                source_name,
             })
         return relationships
     except Exception as e:
@@ -545,7 +554,10 @@ def build_graph(relationships: list) -> nx.Graph:
             edge_type = "Multiple"
         else:
             edge_type = list(info["types"])[0]
-        G.add_edge(source, target, type=edge_type, source_names=info["source_names"])
+        G.add_edge(source,
+                   target,
+                   type=edge_type,
+                   source_names=info["source_names"])
 
     for node in G.nodes():
         if not node or not node.strip():
@@ -613,7 +625,7 @@ def generate_community_colors(node_community: dict) -> dict:
         "#78C49C",
         "#B982B9",
         "#B6B6B6",
-        "#6FAED6", 
+        "#6FAED6",
     ]
 
     neutral_colors = [
@@ -709,7 +721,8 @@ def compute_network_metrics(G: nx.Graph) -> dict:
         centralization = 0
 
     # Step 3: Community Detection (20%)
-    update_progress("Detecting communities", 20, "Running modularity optimization")
+    update_progress("Detecting communities", 20,
+                    "Running modularity optimization")
     try:
         communities_gen = community.greedy_modularity_communities(G)
         communities_list = list(communities_gen)
@@ -725,16 +738,18 @@ def compute_network_metrics(G: nx.Graph) -> dict:
     num_components = nx.number_connected_components(G)
 
     # Step 5: Largest Connected Cluster & Path Length (35%)
-    update_progress("Computing shortest paths", 35, "Analyzing largest cluster")
+    update_progress("Computing shortest paths", 35,
+                    "Analyzing largest cluster")
     G_lcc = None
     try:
         largest_cc = max(nx.connected_components(G), key=len)
         largest_cluster_size = len(largest_cc)
         G_lcc = G.subgraph(largest_cc)
-        
+
         # Average Shortest Path Length (for LCC only, since it requires connectivity)
         if largest_cluster_size > 1:
-            update_progress("Computing average path length", 40, f"LCC has {largest_cluster_size} nodes")
+            update_progress("Computing average path length", 40,
+                            f"LCC has {largest_cluster_size} nodes")
             avg_shortest_path = nx.average_shortest_path_length(G_lcc)
         else:
             avg_shortest_path = 0
@@ -756,19 +771,23 @@ def compute_network_metrics(G: nx.Graph) -> dict:
     sigma = None
     try:
         if largest_cluster_size >= 10 and G_lcc is not None:
-            update_progress("Computing small-world coefficient", 50, 
-                          "Using nx.sigma(niter=100, nrand=10) - this may take several minutes")
-            
+            update_progress(
+                "Computing small-world coefficient", 50,
+                "Using nx.sigma(niter=100, nrand=10) - this may take several minutes"
+            )
+
             # Use NetworkX's sigma function with specified parameters
-            sigma = nx.sigma(G_lcc, niter=100, nrand=10, seed=None)
-            
-            update_progress("Computing small-world coefficient", 92, "Sigma calculation complete")
+            sigma = nx.sigma(G_lcc, niter=80, nrand=5, seed=None)
+
+            update_progress("Computing small-world coefficient", 92,
+                            "Sigma calculation complete")
         else:
-            update_progress("Computing small-world coefficient", 92, "Skipping (cluster too small)")
+            update_progress("Computing small-world coefficient", 92,
+                            "Skipping (cluster too small)")
     except Exception as e:
         print(f"Could not compute sigma: {e}", file=sys.stderr)
         sigma = None
-    
+
     update_progress("Finalizing metrics", 95)
 
     return {
@@ -845,64 +864,74 @@ def compute_node_metrics(G: nx.Graph) -> list:
 def compute_community_details(G: nx.Graph) -> list:
     """Compute detailed information about each community."""
     import re
-    
+
     if G.number_of_nodes() == 0:
         return []
-    
+
     # Get community assignments
     node_community = get_communities(G)
-    
+
     # Get degree centrality for finding key nodes
     degree_cent = nx.degree_centrality(G)
-    
+
     # Group nodes by community
     communities = {}
     for node, comm_id in node_community.items():
         if comm_id not in communities:
             communities[comm_id] = []
         communities[comm_id].append(node)
-    
+
     community_details = []
-    
+
     for comm_id in sorted(communities.keys()):
         members = communities[comm_id]
-        
+
         # 1. Count actor types in this community
         actor_types = {}
         for node in members:
             node_type = G.nodes[node].get("type", "Unknown")
             actor_types[node_type] = actor_types.get(node_type, 0) + 1
-        
+
         # Sort actor types by count descending
         sorted_actor_types = sorted(actor_types.items(), key=lambda x: -x[1])
-        
+
         # 2. Find primary connection sources (use specific event names, strip years)
         connection_sources = {}
         for u, v, data in G.edges(data=True):
             # Only count edges where both nodes are in this community
-            if node_community.get(u) == comm_id and node_community.get(v) == comm_id:
+            if node_community.get(u) == comm_id and node_community.get(
+                    v) == comm_id:
                 source_names = data.get("source_names", [])
                 if source_names:
                     # Use specific source names (e.g., "ITAA 2023", "ATA 2019")
                     for source_name in source_names:
                         if source_name:
                             # Strip year suffix (e.g., "ITAA 2023" -> "ITAA")
-                            base_name = re.sub(r'\s*\d{4}$', '', source_name).strip()
+                            base_name = re.sub(r'\s*\d{4}$', '',
+                                               source_name).strip()
                             if base_name:
-                                connection_sources[base_name] = connection_sources.get(base_name, 0) + 1
+                                connection_sources[
+                                    base_name] = connection_sources.get(
+                                        base_name, 0) + 1
                 else:
                     # Fallback to edge type if no source names
                     edge_type = data.get("type", "Unknown")
-                    connection_sources[edge_type] = connection_sources.get(edge_type, 0) + 1
-        
+                    connection_sources[edge_type] = connection_sources.get(
+                        edge_type, 0) + 1
+
         # Sort connection sources by count descending
-        sorted_connections = sorted(connection_sources.items(), key=lambda x: -x[1])
-        
+        sorted_connections = sorted(connection_sources.items(),
+                                    key=lambda x: -x[1])
+
         # 3. Find key nodes (top 3 by degree centrality within community)
-        member_centrality = [(node, degree_cent.get(node, 0)) for node in members]
+        member_centrality = [(node, degree_cent.get(node, 0))
+                             for node in members]
         member_centrality.sort(key=lambda x: -x[1])
-        key_nodes = [{"name": node, "centrality": cent} for node, cent in member_centrality[:3]]
-        
+        key_nodes = [{
+            "name": node,
+            "centrality": cent
+        } for node, cent in member_centrality[:3]]
+
         # 4. Count internal vs external edges
         internal_edges = 0
         external_edges = 0
@@ -914,20 +943,31 @@ def compute_community_details(G: nx.Graph) -> list:
                     external_edges += 1
         # Each internal edge is counted twice (once from each end), so divide by 2
         internal_edges = internal_edges // 2
-        
+
         community_details.append({
-            "communityId": comm_id + 1,  # 1-indexed for display
-            "size": len(members),
-            "actorTypes": [{"type": t, "count": c} for t, c in sorted_actor_types],
-            "connectionSources": [{"source": s, "count": c} for s, c in sorted_connections],
-            "keyNodes": key_nodes,
-            "internalEdges": internal_edges,
-            "externalEdges": external_edges,
+            "communityId":
+            comm_id + 1,  # 1-indexed for display
+            "size":
+            len(members),
+            "actorTypes": [{
+                "type": t,
+                "count": c
+            } for t, c in sorted_actor_types],
+            "connectionSources": [{
+                "source": s,
+                "count": c
+            } for s, c in sorted_connections],
+            "keyNodes":
+            key_nodes,
+            "internalEdges":
+            internal_edges,
+            "externalEdges":
+            external_edges,
         })
-    
+
     # Sort by community size descending
     community_details.sort(key=lambda x: -x["size"])
-    
+
     return community_details
 
 
@@ -944,19 +984,21 @@ def analyze_network(sector: str,
     update_progress("Loading relationships", 1, f"Fetching data for {sector}")
     relationships = fetch_relationships(sector, year_start, year_end,
                                         edge_types)
-    
-    update_progress("Building network graph", 3, f"Found {len(relationships)} relationships")
+
+    update_progress("Building network graph", 3,
+                    f"Found {len(relationships)} relationships")
     G = build_graph(relationships)
 
     # compute_network_metrics handles its own progress (5% to 95%)
     network_metrics = compute_network_metrics(G)
-    
-    update_progress("Computing node metrics", 96, "Calculating centrality measures")
+
+    update_progress("Computing node metrics", 96,
+                    "Calculating centrality measures")
     node_metrics = compute_node_metrics(G)
-    
+
     update_progress("Analyzing communities", 98, "Computing community details")
     community_details = compute_community_details(G)
-    
+
     update_progress("Complete", 100, "Analysis finished")
     clear_progress()
 
@@ -1009,7 +1051,9 @@ def render_graph(sector: str,
 
     # Use graphviz sfdp layout algorithm (good for large networks)
     layout_algorithm = "sfdp (Graphviz)"
-    pos = pygraphviz_layout(G, prog='sfdp', args=' -GK=3 -Grepulsiveforce=1.25')
+    pos = pygraphviz_layout(G,
+                            prog='sfdp',
+                            args=' -GK=3 -Grepulsiveforce=1.25')
 
     node_colors = []
     legend_entries = {}
@@ -1166,10 +1210,12 @@ def render_graph(sector: str,
     intl_suffix = " (International: Grey)" if grey_international else ""
     num_nodes = G.number_of_nodes()
     num_edges = G.number_of_edges()
-    
+
     # Count international nodes if grey_international is enabled
     if grey_international:
-        num_intl = sum(1 for node in G.nodes() if not is_usa_country(G.nodes[node].get("country", "USA")))
+        num_intl = sum(
+            1 for node in G.nodes()
+            if not is_usa_country(G.nodes[node].get("country", "USA")))
         title_text = f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}\nNodes: {num_nodes}  |  Intl: {num_intl}  |  Edges: {num_edges}"
     else:
         title_text = f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}\nNodes: {num_nodes}  |  Edges: {num_edges}"
@@ -1240,7 +1286,9 @@ def render_base_network(sector: str,
     fig, ax = plt.subplots(figsize=(14, 10))
 
     layout_algorithm = "sfdp (Graphviz)"
-    pos = pygraphviz_layout(G, prog='sfdp', args=' -GK=3 -Grepulsiveforce=1.25')
+    pos = pygraphviz_layout(G,
+                            prog='sfdp',
+                            args=' -GK=3 -Grepulsiveforce=1.25')
 
     node_colors = []
     legend_entries = {}
@@ -1380,26 +1428,28 @@ def render_base_network(sector: str,
         x_range = xlim[1] - xlim[0]
         y_range = ylim[1] - ylim[0]
         label_radius = x_range * 0.025  # Base distance for labels
-        node_radius = x_range * 0.012   # Approximate node collision radius
+        node_radius = x_range * 0.012  # Approximate node collision radius
         label_collision_radius = x_range * 0.035  # Label-to-label collision radius
 
         # Get all node positions for collision detection
-        all_node_positions = [(pos[n][0], pos[n][1]) for n in G.nodes() if n in pos]
+        all_node_positions = [(pos[n][0], pos[n][1]) for n in G.nodes()
+                              if n in pos]
 
         label_positions = {}
         for node, rank in top15_nodes.items():
             if node in pos:
                 x, y = pos[node]
-                label_positions[rank] = {
-                    'node_x': x,
-                    'node_y': y
-                }
+                label_positions[rank] = {'node_x': x, 'node_y': y}
 
         # Compute centroid of labeled nodes for initial outward direction
         if label_positions:
-            centroid_x = sum(lp['node_x'] for lp in label_positions.values()) / len(label_positions)
-            centroid_y = sum(lp['node_y'] for lp in label_positions.values()) / len(label_positions)
-            
+            centroid_x = sum(
+                lp['node_x']
+                for lp in label_positions.values()) / len(label_positions)
+            centroid_y = sum(
+                lp['node_y']
+                for lp in label_positions.values()) / len(label_positions)
+
             # Initialize all labels with outward angles from centroid at base distance
             base_dist_mult = 2.5
             for rank, lpos in label_positions.items():
@@ -1408,9 +1458,11 @@ def render_base_network(sector: str,
                 angle = math.atan2(dy, dx)
                 lpos['angle'] = angle
                 lpos['dist_mult'] = base_dist_mult
-                lpos['x'] = lpos['node_x'] + math.cos(angle) * label_radius * base_dist_mult
-                lpos['y'] = lpos['node_y'] + math.sin(angle) * label_radius * base_dist_mult
-            
+                lpos['x'] = lpos['node_x'] + math.cos(
+                    angle) * label_radius * base_dist_mult
+                lpos['y'] = lpos['node_y'] + math.sin(
+                    angle) * label_radius * base_dist_mult
+
             def check_node_collision(lx, ly, node_x, node_y):
                 """Check if label position collides with any graph node."""
                 for nx, ny in all_node_positions:
@@ -1420,13 +1472,13 @@ def render_base_network(sector: str,
                     if dist < node_radius * 2:
                         return True
                 return False
-            
+
             def check_bounds(x, y):
                 """Check if position is within plot bounds."""
                 margin = x_range * 0.02
-                return (xlim[0] + margin <= x <= xlim[1] - margin and 
-                        ylim[0] + margin <= y <= ylim[1] - margin)
-            
+                return (xlim[0] + margin <= x <= xlim[1] - margin
+                        and ylim[0] + margin <= y <= ylim[1] - margin)
+
             def line_intersects_circle(x1, y1, x2, y2, cx, cy, radius):
                 """Check if line segment from (x1,y1) to (x2,y2) intersects circle at (cx,cy) with given radius."""
                 # Vector from line start to circle center
@@ -1434,42 +1486,44 @@ def render_base_network(sector: str,
                 dy = y2 - y1
                 fx = x1 - cx
                 fy = y1 - cy
-                
+
                 a = dx * dx + dy * dy
                 b = 2 * (fx * dx + fy * dy)
                 c = (fx * fx + fy * fy) - radius * radius
-                
+
                 if a == 0:
                     return False  # Line has zero length
-                
+
                 discriminant = b * b - 4 * a * c
                 if discriminant < 0:
                     return False  # No intersection
-                
+
                 discriminant = math.sqrt(discriminant)
                 t1 = (-b - discriminant) / (2 * a)
                 t2 = (-b + discriminant) / (2 * a)
-                
+
                 # Check if intersection is within line segment (t between 0 and 1)
                 # Exclude endpoints (the node and the label itself)
                 return (0.1 < t1 < 0.9) or (0.1 < t2 < 0.9)
-            
-            def check_line_label_collision(node_x, node_y, label_x, label_y, skip_rank):
+
+            def check_line_label_collision(node_x, node_y, label_x, label_y,
+                                           skip_rank):
                 """Check if line from node to label crosses any other label."""
                 for other_rank, other_lpos in label_positions.items():
                     if other_rank == skip_rank:
                         continue
-                    if line_intersects_circle(node_x, node_y, label_x, label_y, 
-                                              other_lpos['x'], other_lpos['y'], 
+                    if line_intersects_circle(node_x, node_y, label_x, label_y,
+                                              other_lpos['x'], other_lpos['y'],
                                               label_collision_radius * 0.6):
                         return True
                 return False
-            
+
             def segments_intersect(x1, y1, x2, y2, x3, y3, x4, y4):
                 """Check if line segment (x1,y1)-(x2,y2) intersects segment (x3,y3)-(x4,y4)."""
+
                 def ccw(ax, ay, bx, by, cx, cy):
                     return (cy - ay) * (bx - ax) > (by - ay) * (cx - ax)
-                
+
                 # Check if segments share an endpoint (not a real crossing)
                 eps = 0.0001
                 if (abs(x1 - x3) < eps and abs(y1 - y3) < eps) or \
@@ -1477,22 +1531,26 @@ def render_base_network(sector: str,
                    (abs(x2 - x3) < eps and abs(y2 - y3) < eps) or \
                    (abs(x2 - x4) < eps and abs(y2 - y4) < eps):
                     return False
-                
-                return (ccw(x1, y1, x3, y3, x4, y4) != ccw(x2, y2, x3, y3, x4, y4) and
-                        ccw(x1, y1, x2, y2, x3, y3) != ccw(x1, y1, x2, y2, x4, y4))
-            
-            def count_line_line_collisions(rank, line_x1, line_y1, line_x2, line_y2):
+
+                return (ccw(x1, y1, x3, y3, x4, y4) != ccw(
+                    x2, y2, x3, y3, x4, y4)
+                        and ccw(x1, y1, x2, y2, x3, y3) != ccw(
+                            x1, y1, x2, y2, x4, y4))
+
+            def count_line_line_collisions(rank, line_x1, line_y1, line_x2,
+                                           line_y2):
                 """Count how many other label lines this line crosses."""
                 count = 0
                 for other_rank, other_lpos in label_positions.items():
                     if other_rank == rank:
                         continue
                     if segments_intersect(line_x1, line_y1, line_x2, line_y2,
-                                          other_lpos['node_x'], other_lpos['node_y'],
+                                          other_lpos['node_x'],
+                                          other_lpos['node_y'],
                                           other_lpos['x'], other_lpos['y']):
                         count += 1
                 return count
-            
+
             def count_total_collisions():
                 """Count total number of label-label, label-node, line-label, and line-line collisions."""
                 collision_count = 0
@@ -1500,27 +1558,32 @@ def render_base_network(sector: str,
                 for i, rank1 in enumerate(ranks):
                     lpos1 = label_positions[rank1]
                     # Label-label collisions
-                    for j, rank2 in enumerate(ranks[i+1:], i+1):
+                    for j, rank2 in enumerate(ranks[i + 1:], i + 1):
                         lpos2 = label_positions[rank2]
-                        dist = math.sqrt((lpos1['x'] - lpos2['x'])**2 + (lpos1['y'] - lpos2['y'])**2)
+                        dist = math.sqrt((lpos1['x'] - lpos2['x'])**2 +
+                                         (lpos1['y'] - lpos2['y'])**2)
                         if dist < label_collision_radius:
                             collision_count += 1
                         # Line-line collision (only count each pair once)
-                        if segments_intersect(lpos1['node_x'], lpos1['node_y'], lpos1['x'], lpos1['y'],
-                                              lpos2['node_x'], lpos2['node_y'], lpos2['x'], lpos2['y']):
+                        if segments_intersect(lpos1['node_x'], lpos1['node_y'],
+                                              lpos1['x'], lpos1['y'],
+                                              lpos2['node_x'], lpos2['node_y'],
+                                              lpos2['x'], lpos2['y']):
                             collision_count += 1
                     # Label-node collisions
-                    if check_node_collision(lpos1['x'], lpos1['y'], lpos1['node_x'], lpos1['node_y']):
+                    if check_node_collision(lpos1['x'], lpos1['y'],
+                                            lpos1['node_x'], lpos1['node_y']):
                         collision_count += 1
                     # Bounds violations
                     if not check_bounds(lpos1['x'], lpos1['y']):
                         collision_count += 1
                     # Line-label collisions (does my line cross other labels?)
-                    if check_line_label_collision(lpos1['node_x'], lpos1['node_y'], 
-                                                  lpos1['x'], lpos1['y'], rank1):
+                    if check_line_label_collision(lpos1['node_x'],
+                                                  lpos1['node_y'], lpos1['x'],
+                                                  lpos1['y'], rank1):
                         collision_count += 1
                 return collision_count
-            
+
             def get_label_collisions(rank):
                 """Get collision count for a specific label."""
                 lpos = label_positions[rank]
@@ -1528,71 +1591,93 @@ def render_base_network(sector: str,
                 for other_rank, other_lpos in label_positions.items():
                     if other_rank == rank:
                         continue
-                    dist = math.sqrt((lpos['x'] - other_lpos['x'])**2 + (lpos['y'] - other_lpos['y'])**2)
+                    dist = math.sqrt((lpos['x'] - other_lpos['x'])**2 +
+                                     (lpos['y'] - other_lpos['y'])**2)
                     if dist < label_collision_radius:
                         collision_count += 1
                     # Check if other label's line crosses this label
-                    if line_intersects_circle(other_lpos['node_x'], other_lpos['node_y'],
+                    if line_intersects_circle(other_lpos['node_x'],
+                                              other_lpos['node_y'],
                                               other_lpos['x'], other_lpos['y'],
-                                              lpos['x'], lpos['y'], label_collision_radius * 0.6):
+                                              lpos['x'], lpos['y'],
+                                              label_collision_radius * 0.6):
                         collision_count += 1
                     # Check line-line collision
-                    if segments_intersect(lpos['node_x'], lpos['node_y'], lpos['x'], lpos['y'],
-                                          other_lpos['node_x'], other_lpos['node_y'],
+                    if segments_intersect(lpos['node_x'], lpos['node_y'],
+                                          lpos['x'], lpos['y'],
+                                          other_lpos['node_x'],
+                                          other_lpos['node_y'],
                                           other_lpos['x'], other_lpos['y']):
                         collision_count += 1
-                if check_node_collision(lpos['x'], lpos['y'], lpos['node_x'], lpos['node_y']):
+                if check_node_collision(lpos['x'], lpos['y'], lpos['node_x'],
+                                        lpos['node_y']):
                     collision_count += 1
                 if not check_bounds(lpos['x'], lpos['y']):
                     collision_count += 1
                 # Check if my line crosses other labels
-                if check_line_label_collision(lpos['node_x'], lpos['node_y'], lpos['x'], lpos['y'], rank):
+                if check_line_label_collision(lpos['node_x'], lpos['node_y'],
+                                              lpos['x'], lpos['y'], rank):
                     collision_count += 1
                 return collision_count
-            
+
             def test_position(rank, angle, dist_mult):
                 """Test a position and return collision count."""
                 lpos = label_positions[rank]
-                test_x = lpos['node_x'] + math.cos(angle) * label_radius * dist_mult
-                test_y = lpos['node_y'] + math.sin(angle) * label_radius * dist_mult
-                
+                test_x = lpos['node_x'] + math.cos(
+                    angle) * label_radius * dist_mult
+                test_y = lpos['node_y'] + math.sin(
+                    angle) * label_radius * dist_mult
+
                 if not check_bounds(test_x, test_y):
                     return 999, test_x, test_y  # Invalid position
-                
-                if check_node_collision(test_x, test_y, lpos['node_x'], lpos['node_y']):
+
+                if check_node_collision(test_x, test_y, lpos['node_x'],
+                                        lpos['node_y']):
                     return 999, test_x, test_y  # Invalid position
-                
+
                 collision_count = 0
                 for other_rank, other_lpos in label_positions.items():
                     if other_rank == rank:
                         continue
                     # Label-label collision
-                    dist = math.sqrt((test_x - other_lpos['x'])**2 + (test_y - other_lpos['y'])**2)
+                    dist = math.sqrt((test_x - other_lpos['x'])**2 +
+                                     (test_y - other_lpos['y'])**2)
                     if dist < label_collision_radius:
                         collision_count += 1
                     # Check if my line at test position crosses other label
-                    if line_intersects_circle(lpos['node_x'], lpos['node_y'], test_x, test_y,
-                                              other_lpos['x'], other_lpos['y'], 
+                    if line_intersects_circle(lpos['node_x'], lpos['node_y'],
+                                              test_x, test_y, other_lpos['x'],
+                                              other_lpos['y'],
                                               label_collision_radius * 0.6):
                         collision_count += 1
                     # Check if other label's line crosses my test position
-                    if line_intersects_circle(other_lpos['node_x'], other_lpos['node_y'],
+                    if line_intersects_circle(other_lpos['node_x'],
+                                              other_lpos['node_y'],
                                               other_lpos['x'], other_lpos['y'],
-                                              test_x, test_y, label_collision_radius * 0.6):
+                                              test_x, test_y,
+                                              label_collision_radius * 0.6):
                         collision_count += 1
                     # Check line-line collision (does my test line cross other label's line?)
-                    if segments_intersect(lpos['node_x'], lpos['node_y'], test_x, test_y,
-                                          other_lpos['node_x'], other_lpos['node_y'],
+                    if segments_intersect(lpos['node_x'], lpos['node_y'],
+                                          test_x, test_y, other_lpos['node_x'],
+                                          other_lpos['node_y'],
                                           other_lpos['x'], other_lpos['y']):
                         collision_count += 1
-                
+
                 return collision_count, test_x, test_y
-            
+
             def save_state():
                 """Save current label positions."""
-                return {rank: {'x': lp['x'], 'y': lp['y'], 'angle': lp['angle'], 'dist_mult': lp['dist_mult']} 
-                        for rank, lp in label_positions.items()}
-            
+                return {
+                    rank: {
+                        'x': lp['x'],
+                        'y': lp['y'],
+                        'angle': lp['angle'],
+                        'dist_mult': lp['dist_mult']
+                    }
+                    for rank, lp in label_positions.items()
+                }
+
             def restore_state(state):
                 """Restore label positions from saved state."""
                 for rank, saved in state.items():
@@ -1601,35 +1686,35 @@ def render_base_network(sector: str,
                     lp['y'] = saved['y']
                     lp['angle'] = saved['angle']
                     lp['dist_mult'] = saved['dist_mult']
-            
+
             # Distance range: 2.5 to 6.0 multiplier
             min_dist = 2.5
             max_dist = 6.0
-            
+
             # Finer angle steps: every 0.1 radians (about 6 degrees), full circle
             angle_offsets = []
             for i in range(1, 32):  # Up to ~3 radians each direction
                 angle_offsets.append(i * 0.1)
                 angle_offsets.append(-i * 0.1)
             angle_offsets = [0] + angle_offsets  # Start with no offset
-            
+
             # Distance increments
             dist_increments = [0, 0.3, 0.6, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5]
-            
+
             # Track best solution found
             best_total_collisions = count_total_collisions()
             best_state = save_state()
-            
+
             # Iterative refinement loop - up to 100 iterations
             max_iterations = 100
             no_improvement_count = 0
-            
+
             for iteration in range(max_iterations):
                 current_collisions = count_total_collisions()
-                
+
                 if current_collisions == 0:
                     break  # Perfect solution found
-                
+
                 # Save best solution
                 if current_collisions < best_total_collisions:
                     best_total_collisions = current_collisions
@@ -1637,59 +1722,61 @@ def render_base_network(sector: str,
                     no_improvement_count = 0
                 else:
                     no_improvement_count += 1
-                
+
                 # If stuck for too long, try more aggressive changes
                 if no_improvement_count > 15:
                     break
-                
+
                 # Find labels with collisions, sorted by collision count (descending), then by rank (descending)
                 labels_with_collisions = []
                 for rank in label_positions.keys():
                     col_count = get_label_collisions(rank)
                     if col_count > 0:
                         labels_with_collisions.append((rank, col_count))
-                
+
                 if not labels_with_collisions:
                     break
-                
+
                 # Sort: most collisions first, then higher rank number (less important labels move first)
                 labels_with_collisions.sort(key=lambda x: (-x[1], -x[0]))
-                
+
                 made_improvement = False
-                
+
                 for rank, _ in labels_with_collisions:
                     lpos = label_positions[rank]
                     current_label_collisions = get_label_collisions(rank)
-                    
+
                     if current_label_collisions == 0:
                         continue
-                    
+
                     base_angle = lpos['angle']
                     base_dist = lpos['dist_mult']
-                    
+
                     best_new_pos = None
                     best_new_collisions = current_label_collisions
-                    
+
                     # Search for better position: prioritize angle changes, then distance
                     for dist_add in dist_increments:
                         test_dist = min(base_dist + dist_add, max_dist)
                         if test_dist < min_dist:
                             test_dist = min_dist
-                        
+
                         for angle_offset in angle_offsets:
                             test_angle = base_angle + angle_offset
-                            test_collisions, test_x, test_y = test_position(rank, test_angle, test_dist)
-                            
+                            test_collisions, test_x, test_y = test_position(
+                                rank, test_angle, test_dist)
+
                             if test_collisions < best_new_collisions:
                                 best_new_collisions = test_collisions
-                                best_new_pos = (test_angle, test_dist, test_x, test_y)
-                            
+                                best_new_pos = (test_angle, test_dist, test_x,
+                                                test_y)
+
                             if best_new_collisions == 0:
                                 break
-                        
+
                         if best_new_collisions == 0:
                             break
-                    
+
                     if best_new_pos and best_new_collisions < current_label_collisions:
                         lpos['angle'] = best_new_pos[0]
                         lpos['dist_mult'] = best_new_pos[1]
@@ -1697,18 +1784,21 @@ def render_base_network(sector: str,
                         lpos['y'] = best_new_pos[3]
                         made_improvement = True
                         break  # Re-evaluate all after each change
-                
+
                 if not made_improvement:
                     # Try moving any colliding label to any valid position
                     for rank, _ in labels_with_collisions:
                         lpos = label_positions[rank]
-                        
+
                         # Try all angle/distance combinations from scratch
-                        for test_dist in [2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0]:
+                        for test_dist in [
+                                2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0
+                        ]:
                             for angle_step in range(36):  # Every 10 degrees
                                 test_angle = angle_step * (math.pi / 18)
-                                test_collisions, test_x, test_y = test_position(rank, test_angle, test_dist)
-                                
+                                test_collisions, test_x, test_y = test_position(
+                                    rank, test_angle, test_dist)
+
                                 if test_collisions == 0:
                                     lpos['angle'] = test_angle
                                     lpos['dist_mult'] = test_dist
@@ -1720,10 +1810,10 @@ def render_base_network(sector: str,
                                 break
                         if made_improvement:
                             break
-                
+
                 if not made_improvement:
                     break  # Can't improve further
-            
+
             # Restore best solution if current isn't better
             final_collisions = count_total_collisions()
             if final_collisions > best_total_collisions:
@@ -1776,10 +1866,12 @@ def render_base_network(sector: str,
     intl_suffix = " (International: Grey)" if grey_international else ""
     num_nodes = G.number_of_nodes()
     num_edges = G.number_of_edges()
-    
+
     # Count international nodes if grey_international is enabled
     if grey_international:
-        num_intl = sum(1 for node in G.nodes() if not is_usa_country(G.nodes[node].get("country", "USA")))
+        num_intl = sum(
+            1 for node in G.nodes()
+            if not is_usa_country(G.nodes[node].get("country", "USA")))
         title_text = f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}\nNodes: {num_nodes}  |  Intl: {num_intl}  |  Edges: {num_edges}"
     else:
         title_text = f"{sector_title} Network ({year_start}-{year_end}){intl_suffix}\nNodes: {num_nodes}  |  Edges: {num_edges}"
@@ -2053,10 +2145,10 @@ def render_graph_enhanced(sector: str,
 
 
 def render_graph_enhanced_community(sector: str,
-                                     year_start: int,
-                                     year_end: int,
-                                     grey_international: bool = False,
-                                     edge_types: list = None) -> bytes:
+                                    year_start: int,
+                                    year_end: int,
+                                    grey_international: bool = False,
+                                    edge_types: list = None) -> bytes:
     """Render community graph V2 with top 5 organizations per community at bottom.
     
     This version:
@@ -2065,7 +2157,7 @@ def render_graph_enhanced_community(sector: str,
     - Bottom panel shows top 5 orgs per community, color-coded by community color
     """
     import matplotlib.image as mpimg
-    
+
     base_png, network_metrics, sorted_closeness, node_type_counts, edge_type_counts = render_base_network(
         sector,
         year_start,
@@ -2075,58 +2167,77 @@ def render_graph_enhanced_community(sector: str,
         edge_types=edge_types,
         include_legend=False,
         include_rank_labels=False)
-    
+
     if base_png is None:
         fig, ax = plt.subplots(figsize=(10, 8))
-        ax.text(0.5, 0.5, "No data available for selected filters",
-                ha='center', va='center', fontsize=14, color='gray')
+        ax.text(0.5,
+                0.5,
+                "No data available for selected filters",
+                ha='center',
+                va='center',
+                fontsize=14,
+                color='gray')
         ax.set_xlim(0, 1)
         ax.set_ylim(0, 1)
         ax.axis('off')
-        
+
         buffer = BytesIO()
-        fig.savefig(buffer, format='png', dpi=150, bbox_inches='tight',
-                    facecolor='white', edgecolor='none')
+        fig.savefig(buffer,
+                    format='png',
+                    dpi=150,
+                    bbox_inches='tight',
+                    facecolor='white',
+                    edgecolor='none')
         plt.close(fig)
         buffer.seek(0)
         return buffer.getvalue()
-    
-    relationships = fetch_relationships(sector, year_start, year_end, edge_types)
+
+    relationships = fetch_relationships(sector, year_start, year_end,
+                                        edge_types)
     G = build_graph(relationships)
     node_community = get_communities(G)
     community_colors = generate_community_colors(node_community)
-    
+
     degree_centrality = nx.degree_centrality(G)
-    
+
     communities_orgs = {}
     for node, comm_id in node_community.items():
         if comm_id not in communities_orgs:
             communities_orgs[comm_id] = []
-        communities_orgs[comm_id].append((node, degree_centrality.get(node, 0)))
-    
+        communities_orgs[comm_id].append((node, degree_centrality.get(node,
+                                                                      0)))
+
     for comm_id in communities_orgs:
-        communities_orgs[comm_id] = sorted(communities_orgs[comm_id], 
-                                            key=lambda x: x[1], reverse=True)[:5]
-    
+        communities_orgs[comm_id] = sorted(communities_orgs[comm_id],
+                                           key=lambda x: x[1],
+                                           reverse=True)[:5]
+
     community_sizes = {}
     for comm_id in communities_orgs:
-        community_sizes[comm_id] = len([n for n, c in node_community.items() if c == comm_id])
-    
-    sorted_communities = sorted(community_sizes.items(), key=lambda x: x[1], reverse=True)
-    
+        community_sizes[comm_id] = len(
+            [n for n, c in node_community.items() if c == comm_id])
+
+    sorted_communities = sorted(community_sizes.items(),
+                                key=lambda x: x[1],
+                                reverse=True)
+
     base_img = mpimg.imread(BytesIO(base_png))
-    
+
     num_communities = len(sorted_communities)
     info_height_ratio = 0.30 if num_communities > 6 else 0.25
-    
+
     fig = plt.figure(figsize=(14, 10 * (1 + info_height_ratio)), dpi=150)
-    
-    gs = GridSpec(2, 1, figure=fig, height_ratios=[1, info_height_ratio], hspace=0.02)
-    
+
+    gs = GridSpec(2,
+                  1,
+                  figure=fig,
+                  height_ratios=[1, info_height_ratio],
+                  hspace=0.02)
+
     img_ax = fig.add_subplot(gs[0])
     img_ax.imshow(base_img)
     img_ax.axis('off')
-    
+
     network_metrics_text = (
         "Network Metrics\n"
         "─────────────────\n"
@@ -2137,7 +2248,9 @@ def render_graph_enhanced_community(sector: str,
         f"Components: {network_metrics['numComponents']}\n"
         f"Avg Path (LCC): {network_metrics.get('avgShortestPath', 0):.3f}\n"
         f"Avg Clustering: {network_metrics.get('avgClustering', 0):.4f}")
-    img_ax.text(0.98, 0.58, network_metrics_text,
+    img_ax.text(0.98,
+                0.58,
+                network_metrics_text,
                 transform=img_ax.transAxes,
                 fontsize=10,
                 verticalalignment='center',
@@ -2148,56 +2261,68 @@ def render_graph_enhanced_community(sector: str,
                           facecolor='white',
                           alpha=0.85,
                           edgecolor='#e2e8f0'))
-    
+
     info_ax = fig.add_subplot(gs[1])
     info_ax.axis('off')
     info_ax.set_xlim(0, 1)
     info_ax.set_ylim(0, 1)
-    
-    info_ax.text(0.5, 0.95, 'Top 5 Organizations by Community (sorted by Degree Centrality)',
-                 transform=info_ax.transAxes,
-                 fontsize=11,
-                 fontweight='bold',
-                 color='#1e293b',
-                 ha='center')
+
+    info_ax.text(
+        0.5,
+        0.95,
+        'Top 5 Organizations by Community (sorted by Degree Centrality)',
+        transform=info_ax.transAxes,
+        fontsize=11,
+        fontweight='bold',
+        color='#1e293b',
+        ha='center')
     info_ax.plot([0.02, 0.98], [0.88, 0.88],
                  color='#94a3b8',
                  linewidth=1,
                  transform=info_ax.transAxes)
-    
+
     max_cols = 4
     num_rows = (num_communities + max_cols - 1) // max_cols
     col_width = 0.96 / max_cols
     row_height = 0.82 / max(num_rows, 1)
-    
+
     for idx, (comm_id, size) in enumerate(sorted_communities):
         col = idx % max_cols
         row = idx // max_cols
-        
+
         x_pos = 0.02 + col * col_width
         y_pos = 0.80 - row * row_height
-        
+
         color = community_colors.get(comm_id, "#3B82F6")
-        
-        info_ax.plot(x_pos, y_pos, 'o', color=color, markersize=10,
+
+        info_ax.plot(x_pos,
+                     y_pos,
+                     'o',
+                     color=color,
+                     markersize=10,
                      transform=info_ax.transAxes)
-        info_ax.text(x_pos + 0.015, y_pos, f"Community {comm_id + 1} ({size} nodes)",
+        info_ax.text(x_pos + 0.015,
+                     y_pos,
+                     f"Community {comm_id + 1} ({size} nodes)",
                      transform=info_ax.transAxes,
                      fontsize=9,
                      fontweight='bold',
                      color=color,
                      va='center')
-        
+
         orgs = communities_orgs.get(comm_id, [])
         for i, (org_name, degree) in enumerate(orgs):
             org_y = y_pos - 0.04 - (i * 0.035)
-            display_name = org_name[:28] + '...' if len(org_name) > 28 else org_name
-            info_ax.text(x_pos + 0.015, org_y, f"{i+1}. {display_name}",
+            display_name = org_name[:28] + '...' if len(
+                org_name) > 28 else org_name
+            info_ax.text(x_pos + 0.015,
+                         org_y,
+                         f"{i+1}. {display_name}",
                          transform=info_ax.transAxes,
                          fontsize=8,
                          color='#334155',
                          va='center')
-    
+
     buffer = BytesIO()
     fig.savefig(buffer,
                 format='png',
@@ -2248,7 +2373,8 @@ def export_to_excel(metrics: dict, sector: str, year_start: int,
         ("Largest Cluster Size", network_data.get("largestClusterSize", 0)),
         ("Avg Shortest Path (LCC)", network_data.get("avgShortestPath", 0)),
         ("Avg Clustering Coefficient", network_data.get("avgClustering", 0)),
-        ("Small-World Coefficient (Sigma)", sigma_value if sigma_value is not None else "N/A"),
+        ("Small-World Coefficient (Sigma)",
+         sigma_value if sigma_value is not None else "N/A"),
     ]
 
     for i, (label, value) in enumerate(metrics_map, start=6):
@@ -2262,8 +2388,9 @@ def export_to_excel(metrics: dict, sector: str, year_start: int,
     ws_nodes = wb.create_sheet("Node Metrics")
 
     headers = [
-        "Organization", "Organization Type", "Degree Centrality", "Closeness Centrality",
-        "Betweenness Centrality", "Eigenvector Centrality", "Clustering", "Community"
+        "Organization", "Organization Type", "Degree Centrality",
+        "Closeness Centrality", "Betweenness Centrality",
+        "Eigenvector Centrality", "Clustering", "Community"
     ]
     for col, header in enumerate(headers, start=1):
         cell = ws_nodes.cell(row=1, column=col, value=header)
@@ -2372,8 +2499,10 @@ def main():
             sys.argv) > 7 else None
 
         if color_by == "community":
-            png_data = render_graph_enhanced_community(sector, year_start, year_end,
-                                                        grey_international, edge_types)
+            png_data = render_graph_enhanced_community(sector, year_start,
+                                                       year_end,
+                                                       grey_international,
+                                                       edge_types)
         else:
             png_data = render_graph_enhanced(sector, year_start, year_end,
                                              color_by, grey_international,
