@@ -771,15 +771,16 @@ def compute_network_metrics(G: nx.Graph, include_sigma: bool = True) -> dict:
     sigma = None
     try:
         if not include_sigma:
-            update_progress("Skipping small-world coefficient", 92, "Sigma calculation disabled")
+            update_progress("Skipping small-world coefficient", 92,
+                            "Sigma calculation disabled")
         elif largest_cluster_size >= 10 and G_lcc is not None:
             update_progress(
                 "Computing small-world coefficient", 50,
-                "Using nx.sigma(niter=100, nrand=10) - this may take several minutes"
+                "Using nx.sigma(niter=10, nrand=5) - this may take several minutes"
             )
 
             # Use NetworkX's sigma function with specified parameters
-            sigma = nx.sigma(G_lcc, niter=100, nrand=10, seed=None)
+            sigma = nx.sigma(G_lcc, niter=10, nrand=5, seed=None)
 
             update_progress("Computing small-world coefficient", 92,
                             "Sigma calculation complete")
@@ -1411,7 +1412,7 @@ def render_base_network(sector: str,
                            edgecolors='white',
                            linewidths=1)
 
-    network_metrics = compute_network_metrics(G)
+    network_metrics = compute_network_metrics(G, include_sigma=False)
     try:
         closeness_cent = nx.closeness_centrality(G)
     except:
@@ -2463,7 +2464,8 @@ def main():
         include_sigma = sys.argv[6].lower() == "true" if len(
             sys.argv) > 6 else True
 
-        result = analyze_network(sector, year_start, year_end, edge_types, include_sigma)
+        result = analyze_network(sector, year_start, year_end, edge_types,
+                                 include_sigma)
         print(json.dumps(result, indent=2))
 
     elif command == "export":
