@@ -210,8 +210,10 @@ export default function Relationships() {
     return {
       total: groupRelationships.length,
       uniqueNodes: allOrgs.size,
-      research: groupRelationships.filter((r) => r.type === "Research Partnership").length,
-      other: groupRelationships.filter((r) => !["Collaboration", "Research Partnership"].includes(r.type)).length,
+      conferences: groupRelationships.filter((r) => r.type === "Conference").length,
+      articles: groupRelationships.filter((r) => r.type === "Article").length,
+      grants: groupRelationships.filter((r) => r.type === "Grant").length,
+      memberships: groupRelationships.filter((r) => r.type === "Membership").length,
     };
   }, [groupRelationships]);
 
@@ -597,11 +599,10 @@ export default function Relationships() {
                         <SelectValue placeholder="Select type" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="research">Research Partnership</SelectItem>
-                        <SelectItem value="collaboration">Collaboration</SelectItem>
-                        <SelectItem value="certification">Certification</SelectItem>
-                        <SelectItem value="membership">Membership</SelectItem>
-                        <SelectItem value="funding">Funding</SelectItem>
+                        <SelectItem value="Article">Article</SelectItem>
+                        <SelectItem value="Conference">Conference</SelectItem>
+                        <SelectItem value="Grant">Grant</SelectItem>
+                        <SelectItem value="Membership">Membership</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -649,7 +650,7 @@ export default function Relationships() {
                 <ul className="text-sm text-muted-foreground space-y-1">
                   <li><code className="bg-background px-1 rounded">source</code> - Source organization name</li>
                   <li><code className="bg-background px-1 rounded">target</code> - Target organization name</li>
-                  <li><code className="bg-background px-1 rounded">type</code> - Relationship type (e.g., Collaboration)</li>
+                  <li><code className="bg-background px-1 rounded">type</code> - Relationship type (e.g., Conference, Article, Grant, Membership)</li>
                   <li><code className="bg-background px-1 rounded">year</code> - Year of relationship</li>
                 </ul>
                 <p className="text-xs text-muted-foreground mt-2">
@@ -739,22 +740,22 @@ export default function Relationships() {
             </Card>
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Research Partnerships</CardTitle>
+                <CardTitle className="text-sm font-medium">Conferences</CardTitle>
                 <FlaskConical className="h-4 w-4 text-green-500" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold" data-testid="stat-research-e-textiles">{stats.research}</div>
-                <p className="text-xs text-muted-foreground">Academic connections</p>
+                <div className="text-2xl font-bold" data-testid="stat-conferences-e-textiles">{stats.conferences}</div>
+                <p className="text-xs text-muted-foreground">Conference co-attendance</p>
               </CardContent>
             </Card>
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Other</CardTitle>
+                <CardTitle className="text-sm font-medium">Articles</CardTitle>
                 <Handshake className="h-4 w-4 text-purple-500" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold" data-testid="stat-other-e-textiles">{stats.other}</div>
-                <p className="text-xs text-muted-foreground">Certifications, memberships, etc.</p>
+                <div className="text-2xl font-bold" data-testid="stat-articles-e-textiles">{stats.articles}</div>
+                <p className="text-xs text-muted-foreground">Co-authored publications</p>
               </CardContent>
             </Card>
           </div>
@@ -965,22 +966,22 @@ export default function Relationships() {
             </Card>
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Research Partnerships</CardTitle>
+                <CardTitle className="text-sm font-medium">Conferences</CardTitle>
                 <FlaskConical className="h-4 w-4 text-green-500" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold" data-testid="stat-research-sustainable">{stats.research}</div>
-                <p className="text-xs text-muted-foreground">Academic connections</p>
+                <div className="text-2xl font-bold" data-testid="stat-conferences-sustainable">{stats.conferences}</div>
+                <p className="text-xs text-muted-foreground">Conference co-attendance</p>
               </CardContent>
             </Card>
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Other</CardTitle>
+                <CardTitle className="text-sm font-medium">Articles</CardTitle>
                 <Handshake className="h-4 w-4 text-purple-500" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold" data-testid="stat-other-sustainable">{stats.other}</div>
-                <p className="text-xs text-muted-foreground">Certifications, memberships, etc.</p>
+                <div className="text-2xl font-bold" data-testid="stat-articles-sustainable">{stats.articles}</div>
+                <p className="text-xs text-muted-foreground">Co-authored publications</p>
               </CardContent>
             </Card>
           </div>
@@ -1214,11 +1215,10 @@ export default function Relationships() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Research Partnership">Research Partnership</SelectItem>
-                    <SelectItem value="Collaboration">Collaboration</SelectItem>
-                    <SelectItem value="Certification">Certification</SelectItem>
+                    <SelectItem value="Article">Article</SelectItem>
+                    <SelectItem value="Conference">Conference</SelectItem>
+                    <SelectItem value="Grant">Grant</SelectItem>
                     <SelectItem value="Membership">Membership</SelectItem>
-                    <SelectItem value="Funding">Funding</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
