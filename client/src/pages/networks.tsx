@@ -169,26 +169,19 @@ export default function Networks() {
     detail: "",
     status: "idle"
   });
-  // Track when current analysis started to filter stale progress
-  const analysisStartTimeRef = React.useRef<number>(0);
 
   // Poll for progress updates while analyzing
   React.useEffect(() => {
     let intervalId: NodeJS.Timeout | null = null;
     
     if (isAnalyzing) {
-      // Record when this analysis started (minus small buffer for timing)
-      analysisStartTimeRef.current = Date.now() - 1000;
-      
       intervalId = setInterval(async () => {
         try {
           const response = await fetch("/api/network/progress");
           if (response.ok) {
             const data = await response.json();
-            // Only accept progress from current or newer analysis run
-            const progressStartTime = data.startTime || 0;
-            if ((data.status === "running" || data.status === "completed") && 
-                progressStartTime >= analysisStartTimeRef.current) {
+            // Accept running or completed status
+            if (data.status === "running" || data.status === "completed") {
               setProgress(data);
             }
           }
