@@ -12,7 +12,7 @@ import { randomUUID } from "crypto";
 
 interface AnalysisJob {
   id: string;
-  status: "running" | "completed" | "failed";
+  status: "running" | "completed" | "failed" | "cancelled";
   startTime: number;
   endTime: number | null;
   error: string | null;
@@ -851,6 +851,10 @@ export async function registerRoutes(
       return res.status(500).json({ message: job.error || "Analysis failed" });
     }
     
+    if (job.status === "cancelled") {
+      return res.status(409).json({ message: "Analysis was cancelled" });
+    }
+    
     try {
       const resultPath = `/tmp/analysis_result_${jobId}.json`;
       const data = await readFile(resultPath, "utf-8");
@@ -859,6 +863,45 @@ export async function registerRoutes(
     } catch (error) {
       res.status(500).json({ message: "Failed to read results" });
     }
+  });
+
+  app.post("/api/network/analyze/cancel/:jobId", async (req, res) => {
+    const { jobId } = req.params;
+    const job = analysisJobs.get(jobId);
+    
+    if (!job) {
+      return res.status(404).json({ message: "Job not found" });
+    }
+    
+    if (job.status !== "running") {
+      return res.status(400).json({ message: "Job is not running" });
+    }
+    
+    if (job.process) {
+      job.process.kill("SIGTERM");
+      setTimeout(() => {
+        if (job.process && !job.process.killed) {
+          job.process.kill("SIGKILL");
+        }
+      }, 2000);
+    }
+    
+    job.status = "cancelled";
+    job.endTime = Date.now();
+    job.error = "Analysis cancelled by user";
+    job.process = null;
+    
+    const progressPath = `/tmp/network_analysis_progress_${jobId}.json`;
+    try {
+      await writeFile(progressPath, JSON.stringify({ 
+        step: "Cancelled", 
+        percentage: 0, 
+        detail: "Analysis cancelled by user",
+        status: "cancelled"
+      }), "utf-8");
+    } catch {}
+    
+    res.json({ message: "Job cancelled successfully" });
   });
 
   app.post("/api/network/graph", async (req, res) => {

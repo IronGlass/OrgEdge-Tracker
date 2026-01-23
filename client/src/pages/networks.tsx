@@ -43,6 +43,7 @@ import {
   Network,
   Route,
   CircleDot,
+  StopCircle,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
@@ -157,6 +158,7 @@ export default function Networks() {
     cached?.selectedEdgeSources || edgeSourceOptions.map(opt => opt.value)
   );
   const [isAnalyzing, setIsAnalyzing] = React.useState(false);
+  const [isCancelling, setIsCancelling] = React.useState(false);
   const [isRegeneratingGraph, setIsRegeneratingGraph] = React.useState(false);
   const [includeSigma, setIncludeSigma] = React.useState(true);
   const [metrics, setMetrics] = React.useState<NetworkMetrics | null>(cached?.metrics || null);
@@ -197,6 +199,8 @@ export default function Networks() {
                 detail: "Analysis finished",
                 status: "completed"
               });
+            } else if (data.status === "cancelled") {
+              setProgress({ step: "", percentage: 0, detail: "", status: "idle" });
             }
           }
         } catch {
@@ -317,6 +321,10 @@ export default function Networks() {
             throw new Error(status.error || "Analysis failed");
           }
           
+          if (status.status === "cancelled") {
+            throw new Error("CANCELLED");
+          }
+          
           await new Promise(resolve => setTimeout(resolve, 2000));
         }
         
@@ -367,12 +375,49 @@ export default function Networks() {
         description: `Analyzed ${metricsData.networkLevel.numNodes} nodes and ${metricsData.networkLevel.numEdges} edges.`,
       });
     } catch (error) {
+      if (error instanceof Error && error.message === "CANCELLED") {
+        return;
+      }
       toast({
         title: "Analysis Failed",
         description: error instanceof Error ? error.message : "Could not analyze the network. Please try again.",
         variant: "destructive",
       });
     } finally {
+      setIsAnalyzing(false);
+      setCurrentJobId(null);
+    }
+  };
+
+  const handleCancel = async () => {
+    if (!currentJobId) return;
+    
+    setIsCancelling(true);
+    try {
+      const response = await fetch(`/api/network/analyze/cancel/${currentJobId}`, {
+        method: "POST",
+      });
+      
+      if (response.ok) {
+        toast({
+          title: "Analysis Cancelled",
+          description: "The network analysis has been stopped.",
+        });
+      } else {
+        toast({
+          title: "Cancel Failed",
+          description: "Could not cancel the analysis.",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Cancel Failed",
+        description: "Could not cancel the analysis.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsCancelling(false);
       setIsAnalyzing(false);
       setCurrentJobId(null);
     }
@@ -1201,6 +1246,20 @@ export default function Networks() {
                 </div>
               )}
             </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+              onClick={handleCancel}
+              disabled={isCancelling}
+              data-testid="button-cancel-analysis"
+            >
+              {isCancelling ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <StopCircle className="h-4 w-4" />
+              )}
+            </Button>
           </div>
           <Progress value={progress.percentage} className="h-2" data-testid="progress-bar" />
           <div className="text-xs text-muted-foreground text-right mt-1">
