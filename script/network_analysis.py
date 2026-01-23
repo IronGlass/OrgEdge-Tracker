@@ -700,9 +700,12 @@ def generate_community_colors(node_community: dict) -> dict:
 
 
 def compute_network_metrics(G: nx.Graph,
-                            include_sigma: bool = True,
                             track_progress: bool = True) -> dict:
-    """Compute network-level metrics with progress tracking."""
+    """Compute network-level metrics with progress tracking.
+    
+    Note: Sigma (small-world coefficient) is computed separately via compute_sigma_only()
+    since it's computationally expensive and should be run independently.
+    """
 
     def maybe_progress(step, pct, detail=""):
         if track_progress:
@@ -776,38 +779,11 @@ def compute_network_metrics(G: nx.Graph,
         avg_shortest_path = 0
 
     # Step 6: Clustering Coefficient (45%)
-    maybe_progress("Calculating clustering coefficient", 45)
+    maybe_progress("Calculating clustering coefficient", 85)
     try:
         avg_clustering = nx.average_clustering(G)
     except:
         avg_clustering = 0
-
-    # Step 7: Small-World Coefficient (Sigma) - 50% to 95%
-    # sigma > 1 indicates small-world properties (high clustering + short paths)
-    # Only compute for connected graphs with sufficient size
-    # Uses nx.sigma() with degree-preserving random graphs (nx.random_reference internally)
-    sigma = None
-    try:
-        if not include_sigma:
-            maybe_progress("Skipping small-world coefficient", 92,
-                           "Sigma calculation disabled")
-        elif largest_cluster_size >= 10 and G_lcc is not None:
-            maybe_progress(
-                "Computing small-world coefficient", 50,
-                "Using nx.sigma(niter=50, nrand=5) - this may take a few minutes"
-            )
-
-            # Use NetworkX's sigma function with reduced parameters for faster computation
-            sigma = nx.sigma(G_lcc, niter=50, nrand=5, seed=None)
-
-            maybe_progress("Computing small-world coefficient", 92,
-                           "Sigma calculation complete")
-        else:
-            maybe_progress("Computing small-world coefficient", 92,
-                           "Skipping (cluster too small)")
-    except Exception as e:
-        print(f"Could not compute sigma: {e}", file=sys.stderr)
-        sigma = None
 
     maybe_progress("Finalizing metrics", 95)
 
@@ -822,7 +798,7 @@ def compute_network_metrics(G: nx.Graph,
         "largestClusterSize": largest_cluster_size,
         "avgShortestPath": avg_shortest_path,
         "avgClustering": avg_clustering,
-        "sigma": sigma,
+        "sigma": None,
     }
 
 
@@ -995,9 +971,12 @@ def compute_community_details(G: nx.Graph) -> list:
 def analyze_network(sector: str,
                     year_start: int,
                     year_end: int,
-                    edge_types: list = None,
-                    include_sigma: bool = True) -> dict:
-    """Main analysis function with progress tracking."""
+                    edge_types: list = None) -> dict:
+    """Main analysis function with progress tracking.
+    
+    Note: Sigma (small-world coefficient) is computed separately via the 'sigma' command
+    since it's computationally expensive and should be run independently.
+    """
     global _analysis_start_time
     # Set start time for this analysis run
     _analysis_start_time = int(time.time() * 1000)
@@ -1012,7 +991,7 @@ def analyze_network(sector: str,
     G = build_graph(relationships)
 
     # compute_network_metrics handles its own progress (5% to 95%)
-    network_metrics = compute_network_metrics(G, include_sigma)
+    network_metrics = compute_network_metrics(G)
 
     update_progress("Computing node metrics", 96,
                     "Calculating centrality measures")
@@ -1476,7 +1455,6 @@ def render_base_network(sector: str,
                            linewidths=1)
 
     network_metrics = compute_network_metrics(G,
-                                              include_sigma=False,
                                               track_progress=False)
     try:
         closeness_cent = nx.closeness_centrality(G)
@@ -2526,15 +2504,12 @@ def main():
         year_end = int(sys.argv[4]) if len(sys.argv) > 4 else 2024
         edge_types = parse_edge_types(sys.argv[5]) if len(
             sys.argv) > 5 else None
-        include_sigma = sys.argv[6].lower() == "true" if len(
-            sys.argv) > 6 else True
-        job_id = sys.argv[7] if len(sys.argv) > 7 else None
+        job_id = sys.argv[6] if len(sys.argv) > 6 else None
         
         if job_id:
             set_job_id(job_id)
 
-        result = analyze_network(sector, year_start, year_end, edge_types,
-                                 include_sigma)
+        result = analyze_network(sector, year_start, year_end, edge_types)
         print(json.dumps(result, indent=2))
 
     elif command == "sigma":

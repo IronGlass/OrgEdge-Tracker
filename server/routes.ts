@@ -792,7 +792,6 @@ export async function registerRoutes(
         String(yearStart || 2018),
         String(yearEnd || 2024),
         edgeTypesArg,
-        "false",
         jobId,
       ], {
         cwd: process.cwd(),
