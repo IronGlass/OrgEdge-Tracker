@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertOrganizationSchema, insertRelationshipSchema, type InsertRelationship } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
-import { readFile, writeFile, unlink } from "fs/promises";
+import { readFile, writeFile, unlink, readdir } from "fs/promises";
 import { existsSync } from "fs";
 import { join } from "path";
 import { spawn, ChildProcess } from "child_process";
@@ -21,10 +21,45 @@ interface AnalysisJob {
 
 const analysisJobs: Map<string, AnalysisJob> = new Map();
 
+async function stopAllRunningJobsAndCleanup() {
+  const jobsToRemove: string[] = [];
+  analysisJobs.forEach((job, id) => {
+    if (job.status === "running" && job.process) {
+      job.process.kill("SIGTERM");
+      setTimeout(() => {
+        if (job.process && !job.process.killed) {
+          job.process.kill("SIGKILL");
+        }
+      }, 1000);
+      job.status = "cancelled";
+      job.endTime = Date.now();
+      job.error = "Cancelled - new analysis started";
+      job.process = null;
+    }
+    if (job.status !== "running") {
+      jobsToRemove.push(id);
+    }
+  });
+  
+  for (const id of jobsToRemove) {
+    analysisJobs.delete(id);
+  }
+  
+  try {
+    const files = await readdir("/tmp");
+    const progressFiles = files.filter(f => f.startsWith("network_analysis_progress_") && f.endsWith(".json"));
+    for (const file of progressFiles) {
+      await unlink(`/tmp/${file}`).catch(() => {});
+    }
+  } catch {}
+}
+
 function cleanupOldJobs() {
   const maxAge = 30 * 60 * 1000;
   const now = Date.now();
-  for (const [id, job] of analysisJobs.entries()) {
+  const jobsToRemove: string[] = [];
+  
+  analysisJobs.forEach((job, id) => {
     if (job.status !== "running" && job.endTime && (now - job.endTime) > maxAge) {
       const resultPath = `/tmp/analysis_result_${id}.json`;
       const sigmaResultPath = `/tmp/sigma_result_${id}.json`;
@@ -38,9 +73,20 @@ function cleanupOldJobs() {
       if (existsSync(progressPath)) {
         unlink(progressPath).catch(() => {});
       }
-      analysisJobs.delete(id);
+      jobsToRemove.push(id);
     }
+  });
+  
+  for (const id of jobsToRemove) {
+    analysisJobs.delete(id);
   }
+}
+
+async function deleteProgressFile(jobId: string) {
+  const progressPath = `/tmp/network_analysis_progress_${jobId}.json`;
+  try {
+    await unlink(progressPath);
+  } catch {}
 }
 
 interface PipelineState {
@@ -725,6 +771,7 @@ export async function registerRoutes(
 
   app.post("/api/network/analyze/start", async (req, res) => {
     try {
+      await stopAllRunningJobsAndCleanup();
       cleanupOldJobs();
       
       const { sector, yearStart, yearEnd, edgeTypes } = req.body;
@@ -790,13 +837,15 @@ export async function registerRoutes(
           job.status = "failed";
           job.error = errorOutput || "Analysis process failed";
         }
+        await deleteProgressFile(jobId);
       });
 
-      pythonProcess.on("error", (err) => {
+      pythonProcess.on("error", async (err) => {
         job.endTime = Date.now();
         job.status = "failed";
         job.error = err.message;
         job.process = null;
+        await deleteProgressFile(jobId);
       });
 
       res.json({ jobId });
@@ -894,21 +943,14 @@ export async function registerRoutes(
     job.error = "Analysis cancelled by user";
     job.process = null;
     
-    const progressPath = `/tmp/network_analysis_progress_${jobId}.json`;
-    try {
-      await writeFile(progressPath, JSON.stringify({ 
-        step: "Cancelled", 
-        percentage: 0, 
-        detail: "Analysis cancelled by user",
-        status: "cancelled"
-      }), "utf-8");
-    } catch {}
+    await deleteProgressFile(jobId);
     
     res.json({ message: "Job cancelled successfully" });
   });
 
   app.post("/api/network/analyze/sigma/start", async (req, res) => {
     try {
+      await stopAllRunningJobsAndCleanup();
       cleanupOldJobs();
       
       const { sector, yearStart, yearEnd, edgeTypes } = req.body;
@@ -973,13 +1015,15 @@ export async function registerRoutes(
           job.status = "failed";
           job.error = errorOutput || "Sigma calculation failed";
         }
+        await deleteProgressFile(jobId);
       });
 
-      pythonProcess.on("error", (err) => {
+      pythonProcess.on("error", async (err) => {
         job.endTime = Date.now();
         job.status = "failed";
         job.error = err.message;
         job.process = null;
+        await deleteProgressFile(jobId);
       });
 
       res.json({ jobId });
