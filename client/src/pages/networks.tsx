@@ -160,7 +160,8 @@ export default function Networks() {
   const [isAnalyzing, setIsAnalyzing] = React.useState(false);
   const [isCancelling, setIsCancelling] = React.useState(false);
   const [isRegeneratingGraph, setIsRegeneratingGraph] = React.useState(false);
-  const [includeSigma, setIncludeSigma] = React.useState(true);
+  const [isCalculatingSigma, setIsCalculatingSigma] = React.useState(false);
+  const [sigmaJobId, setSigmaJobId] = React.useState<string | null>(null);
   const [metrics, setMetrics] = React.useState<NetworkMetrics | null>(cached?.metrics || null);
   const [graphImage, setGraphImage] = React.useState<string | null>(cached?.graphImage || null);
   const [graphImageEnhanced, setGraphImageEnhanced] = React.useState<string | null>(null);
@@ -286,7 +287,6 @@ export default function Networks() {
           yearStart: parseInt(yearStart),
           yearEnd: parseInt(yearEnd),
           edgeTypes: selectedEdgeSources,
-          includeSigma,
         }),
       });
 
@@ -420,6 +420,135 @@ export default function Networks() {
       setIsCancelling(false);
       setIsAnalyzing(false);
       setCurrentJobId(null);
+    }
+  };
+
+  const handleCalculateSigma = async () => {
+    if (!metrics) {
+      toast({
+        title: "No Analysis",
+        description: "Please run an analysis first before calculating small-world coefficient.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    setIsCalculatingSigma(true);
+    setSigmaJobId(null);
+    
+    try {
+      const startResponse = await fetch("/api/network/analyze/sigma/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sector,
+          yearStart: parseInt(yearStart),
+          yearEnd: parseInt(yearEnd),
+          edgeTypes: selectedEdgeSources,
+        }),
+      });
+
+      if (!startResponse.ok) {
+        throw new Error("Failed to start sigma calculation");
+      }
+
+      const { jobId } = await startResponse.json();
+      setSigmaJobId(jobId);
+
+      const pollForSigma = async (): Promise<any> => {
+        const maxWait = 15 * 60 * 1000;
+        const startTime = Date.now();
+        
+        while (Date.now() - startTime < maxWait) {
+          const statusResponse = await fetch(`/api/network/analyze/status/${jobId}`);
+          if (!statusResponse.ok) {
+            throw new Error("Failed to check job status");
+          }
+          
+          const status = await statusResponse.json();
+          
+          if (status.status === "completed") {
+            const resultResponse = await fetch(`/api/network/analyze/sigma/result/${jobId}`);
+            if (!resultResponse.ok) {
+              throw new Error("Failed to get sigma results");
+            }
+            return resultResponse.json();
+          }
+          
+          if (status.status === "failed") {
+            throw new Error(status.error || "Sigma calculation failed");
+          }
+          
+          if (status.status === "cancelled") {
+            throw new Error("CANCELLED");
+          }
+          
+          if (status.progress) {
+            setProgress({
+              step: status.progress.step || "",
+              percentage: status.progress.percentage || 0,
+              detail: status.progress.detail || "",
+              status: "running"
+            });
+          }
+          
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        }
+        
+        throw new Error("Sigma calculation timed out after 15 minutes");
+      };
+
+      const sigmaResult = await pollForSigma();
+      
+      if (sigmaResult.sigma != null) {
+        setMetrics(prev => prev ? {
+          ...prev,
+          networkLevel: {
+            ...prev.networkLevel,
+            sigma: sigmaResult.sigma
+          }
+        } : null);
+        
+        toast({
+          title: "Small-World Calculated",
+          description: `σ = ${sigmaResult.sigma.toFixed(4)}`,
+        });
+      } else if (sigmaResult.error) {
+        toast({
+          title: "Sigma Calculation Issue",
+          description: sigmaResult.error,
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message === "CANCELLED") {
+        return;
+      }
+      toast({
+        title: "Sigma Calculation Failed",
+        description: error instanceof Error ? error.message : "Could not calculate small-world coefficient.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsCalculatingSigma(false);
+      setSigmaJobId(null);
+      setProgress({ step: "", percentage: 0, detail: "", status: "idle" });
+    }
+  };
+
+  const handleCancelSigma = async () => {
+    if (!sigmaJobId) return;
+    
+    try {
+      await fetch(`/api/network/analyze/cancel/${sigmaJobId}`, { method: "POST" });
+      toast({
+        title: "Sigma Calculation Cancelled",
+        description: "The calculation has been stopped.",
+      });
+    } catch {
+    } finally {
+      setIsCalculatingSigma(false);
+      setSigmaJobId(null);
     }
   };
 
@@ -562,17 +691,6 @@ export default function Networks() {
             <Download className="w-4 h-4" />
             Export to Excel
           </Button>
-          <div className="flex items-center gap-2 mr-2">
-            <Switch
-              id="sigma-toggle"
-              checked={includeSigma}
-              onCheckedChange={setIncludeSigma}
-              data-testid="switch-include-sigma"
-            />
-            <Label htmlFor="sigma-toggle" className="text-sm cursor-pointer">
-              Small-World
-            </Label>
-          </div>
           <Button
             className="gap-2"
             onClick={handleAnalyze}
@@ -851,9 +969,31 @@ export default function Networks() {
                 <div className="text-2xl font-bold" data-testid="metric-sigma">
                   {metrics?.networkLevel?.sigma != null ? metrics.networkLevel.sigma.toFixed(4) : "—"}
                 </div>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-muted-foreground mb-2">
                   σ {">"} 1 indicates small-world
                 </p>
+                {metrics && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full gap-1"
+                    onClick={isCalculatingSigma ? handleCancelSigma : handleCalculateSigma}
+                    disabled={isAnalyzing}
+                    data-testid="button-calculate-sigma"
+                  >
+                    {isCalculatingSigma ? (
+                      <>
+                        <StopCircle className="w-3 h-3" />
+                        Stop
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3 h-3" />
+                        {metrics.networkLevel?.sigma != null ? "Recalculate" : "Calculate"}
+                      </>
+                    )}
+                  </Button>
+                )}
               </CardContent>
             </Card>
           </div>
@@ -1229,7 +1369,7 @@ export default function Networks() {
       </div>
 
       {/* Floating Progress Indicator */}
-      {isAnalyzing && (
+      {(isAnalyzing || isCalculatingSigma) && (
         <div 
           className="fixed bottom-4 right-4 w-80 bg-background border rounded-lg shadow-lg p-4 z-50"
           data-testid="progress-indicator"
@@ -1238,7 +1378,7 @@ export default function Networks() {
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
             <div className="flex-1">
               <div className="font-medium text-sm" data-testid="progress-step">
-                {progress.step || "Starting analysis..."}
+                {progress.step || (isCalculatingSigma ? "Starting sigma calculation..." : "Starting analysis...")}
               </div>
               {progress.detail && (
                 <div className="text-xs text-muted-foreground" data-testid="progress-detail">
@@ -1250,7 +1390,7 @@ export default function Networks() {
               variant="ghost"
               size="sm"
               className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-              onClick={handleCancel}
+              onClick={isCalculatingSigma ? handleCancelSigma : handleCancel}
               disabled={isCancelling}
               data-testid="button-cancel-analysis"
             >

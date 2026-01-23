@@ -1031,6 +1031,51 @@ def analyze_network(sector: str,
     }
 
 
+def compute_sigma_only(sector: str,
+                       year_start: int,
+                       year_end: int,
+                       edge_types: list = None) -> dict:
+    """Compute only the small-world coefficient (sigma) for a network."""
+    global _analysis_start_time
+    _analysis_start_time = int(time.time() * 1000)
+    
+    update_progress("Loading relationships", 5, f"Fetching data for {sector}")
+    relationships = fetch_relationships(sector, year_start, year_end, edge_types)
+    
+    update_progress("Building network graph", 15, f"Found {len(relationships)} relationships")
+    G = build_graph(relationships)
+    
+    if G.number_of_nodes() == 0:
+        update_progress("Complete", 100, "No data available")
+        clear_progress()
+        return {"sigma": None, "error": "No network data available"}
+    
+    update_progress("Extracting largest component", 25, "Preparing for sigma calculation")
+    if nx.is_connected(G):
+        G_lcc = G
+    else:
+        largest_cc = max(nx.connected_components(G), key=len)
+        G_lcc = G.subgraph(largest_cc).copy()
+    
+    if G_lcc.number_of_nodes() < 4:
+        update_progress("Complete", 100, "Network too small for sigma")
+        clear_progress()
+        return {"sigma": None, "error": "Network too small for sigma calculation"}
+    
+    sigma = None
+    try:
+        update_progress("Computing small-world coefficient", 30,
+                       "Using nx.sigma(niter=50, nrand=5) - this may take a few minutes")
+        sigma = nx.sigma(G_lcc, niter=50, nrand=5, seed=None)
+        update_progress("Complete", 100, f"Sigma = {sigma:.4f}" if sigma else "Sigma calculation complete")
+    except Exception as e:
+        update_progress("Complete", 100, f"Sigma calculation failed: {str(e)}")
+        print(f"Could not compute sigma: {e}", file=sys.stderr)
+    
+    clear_progress()
+    return {"sigma": sigma}
+
+
 def render_graph(sector: str,
                  year_start: int,
                  year_end: int,
@@ -2490,6 +2535,19 @@ def main():
 
         result = analyze_network(sector, year_start, year_end, edge_types,
                                  include_sigma)
+        print(json.dumps(result, indent=2))
+
+    elif command == "sigma":
+        sector = sys.argv[2] if len(sys.argv) > 2 else "e-textiles"
+        year_start = int(sys.argv[3]) if len(sys.argv) > 3 else 2018
+        year_end = int(sys.argv[4]) if len(sys.argv) > 4 else 2024
+        edge_types = parse_edge_types(sys.argv[5]) if len(sys.argv) > 5 else None
+        job_id = sys.argv[6] if len(sys.argv) > 6 else None
+        
+        if job_id:
+            set_job_id(job_id)
+        
+        result = compute_sigma_only(sector, year_start, year_end, edge_types)
         print(json.dumps(result, indent=2))
 
     elif command == "export":

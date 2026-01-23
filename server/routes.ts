@@ -27,9 +27,13 @@ function cleanupOldJobs() {
   for (const [id, job] of analysisJobs.entries()) {
     if (job.status !== "running" && job.endTime && (now - job.endTime) > maxAge) {
       const resultPath = `/tmp/analysis_result_${id}.json`;
+      const sigmaResultPath = `/tmp/sigma_result_${id}.json`;
       const progressPath = `/tmp/network_analysis_progress_${id}.json`;
       if (existsSync(resultPath)) {
         unlink(resultPath).catch(() => {});
+      }
+      if (existsSync(sigmaResultPath)) {
+        unlink(sigmaResultPath).catch(() => {});
       }
       if (existsSync(progressPath)) {
         unlink(progressPath).catch(() => {});
@@ -723,9 +727,8 @@ export async function registerRoutes(
     try {
       cleanupOldJobs();
       
-      const { sector, yearStart, yearEnd, edgeTypes, includeSigma } = req.body;
+      const { sector, yearStart, yearEnd, edgeTypes } = req.body;
       const edgeTypesArg = !Array.isArray(edgeTypes) ? "all" : edgeTypes.length === 0 ? "none" : edgeTypes.join(",");
-      const includeSigmaArg = includeSigma !== false ? "true" : "false";
       
       const jobId = randomUUID();
       const resultPath = `/tmp/analysis_result_${jobId}.json`;
@@ -742,7 +745,7 @@ export async function registerRoutes(
         String(yearStart || 2018),
         String(yearEnd || 2024),
         edgeTypesArg,
-        includeSigmaArg,
+        "false",
         jobId,
       ], {
         cwd: process.cwd(),
@@ -902,6 +905,118 @@ export async function registerRoutes(
     } catch {}
     
     res.json({ message: "Job cancelled successfully" });
+  });
+
+  app.post("/api/network/analyze/sigma/start", async (req, res) => {
+    try {
+      cleanupOldJobs();
+      
+      const { sector, yearStart, yearEnd, edgeTypes } = req.body;
+      const edgeTypesArg = !Array.isArray(edgeTypes) ? "all" : edgeTypes.length === 0 ? "none" : edgeTypes.join(",");
+      
+      const jobId = randomUUID();
+      const resultPath = `/tmp/sigma_result_${jobId}.json`;
+      
+      const progressPath = `/tmp/network_analysis_progress_${jobId}.json`;
+      try {
+        await writeFile(progressPath, JSON.stringify({ step: "Starting", percentage: 0, detail: "Initializing sigma calculation..." }), "utf-8");
+      } catch {}
+      
+      const pythonProcess = spawn("python", [
+        "script/network_analysis.py",
+        "sigma",
+        sector || "e-textiles",
+        String(yearStart || 2018),
+        String(yearEnd || 2024),
+        edgeTypesArg,
+        jobId,
+      ], {
+        cwd: process.cwd(),
+        env: process.env,
+      });
+
+      const job: AnalysisJob = {
+        id: jobId,
+        status: "running",
+        startTime: Date.now(),
+        endTime: null,
+        error: null,
+        process: pythonProcess,
+      };
+      analysisJobs.set(jobId, job);
+
+      let output = "";
+      let errorOutput = "";
+
+      pythonProcess.stdout.on("data", (data) => {
+        output += data.toString();
+      });
+
+      pythonProcess.stderr.on("data", (data) => {
+        errorOutput += data.toString();
+      });
+
+      pythonProcess.on("close", async (code) => {
+        job.endTime = Date.now();
+        job.process = null;
+        
+        if (code === 0) {
+          try {
+            JSON.parse(output);
+            await writeFile(resultPath, output, "utf-8");
+            job.status = "completed";
+          } catch (e) {
+            job.status = "failed";
+            job.error = "Failed to parse sigma results - invalid JSON output";
+          }
+        } else {
+          job.status = "failed";
+          job.error = errorOutput || "Sigma calculation failed";
+        }
+      });
+
+      pythonProcess.on("error", (err) => {
+        job.endTime = Date.now();
+        job.status = "failed";
+        job.error = err.message;
+        job.process = null;
+      });
+
+      res.json({ jobId });
+    } catch (error) {
+      console.error("Error starting sigma calculation:", error);
+      res.status(500).json({ message: "Failed to start sigma calculation" });
+    }
+  });
+
+  app.get("/api/network/analyze/sigma/result/:jobId", async (req, res) => {
+    const { jobId } = req.params;
+    const job = analysisJobs.get(jobId);
+    
+    if (!job) {
+      return res.status(404).json({ message: "Job not found" });
+    }
+    
+    if (job.status === "running") {
+      return res.status(202).json({ message: "Job still running" });
+    }
+    
+    if (job.status === "failed") {
+      return res.status(500).json({ message: job.error || "Sigma calculation failed" });
+    }
+    
+    if (job.status === "cancelled") {
+      return res.status(409).json({ message: "Sigma calculation was cancelled" });
+    }
+    
+    try {
+      const resultPath = `/tmp/sigma_result_${jobId}.json`;
+      const data = await readFile(resultPath, "utf-8");
+      const result = JSON.parse(data);
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to read sigma results" });
+    }
   });
 
   app.post("/api/network/graph", async (req, res) => {
