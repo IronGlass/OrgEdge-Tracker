@@ -171,34 +171,46 @@ export default function Networks() {
     detail: "",
     status: "idle"
   });
+  const [currentJobId, setCurrentJobId] = React.useState<string | null>(null);
 
-  // Poll for progress updates while analyzing
+  // Poll for progress updates while analyzing using job-specific endpoint
   React.useEffect(() => {
     let intervalId: NodeJS.Timeout | null = null;
     
-    if (isAnalyzing) {
+    if (isAnalyzing && currentJobId) {
       intervalId = setInterval(async () => {
         try {
-          const response = await fetch("/api/network/progress");
+          const response = await fetch(`/api/network/analyze/status/${currentJobId}`);
           if (response.ok) {
             const data = await response.json();
-            // Accept running or completed status
-            if (data.status === "running" || data.status === "completed") {
-              setProgress(data);
+            if (data.status === "running" && data.progress) {
+              setProgress({
+                step: data.progress.step || "",
+                percentage: data.progress.percentage || 0,
+                detail: data.progress.detail || "",
+                status: "running"
+              });
+            } else if (data.status === "completed") {
+              setProgress({
+                step: "Complete",
+                percentage: 100,
+                detail: "Analysis finished",
+                status: "completed"
+              });
             }
           }
         } catch {
           // Ignore polling errors
         }
       }, 500);
-    } else {
+    } else if (!isAnalyzing) {
       setProgress({ step: "", percentage: 0, detail: "", status: "idle" });
     }
     
     return () => {
       if (intervalId) clearInterval(intervalId);
     };
-  }, [isAnalyzing]);
+  }, [isAnalyzing, currentJobId]);
 
   const sortedNodeMetrics = React.useMemo(() => {
     if (!metrics?.nodeLevel || !sortColumn) return metrics?.nodeLevel || [];
@@ -247,6 +259,11 @@ export default function Networks() {
   const handleAnalyze = async () => {
     setIsAnalyzing(true);
     setCurrentSlide(0);
+    setMetrics(null);
+    setGraphImage(null);
+    setGraphImageEnhanced(null);
+    setCurrentJobId(null);
+    
     try {
       const graphParams = {
         sector,
@@ -257,18 +274,59 @@ export default function Networks() {
         edgeTypes: selectedEdgeSources,
       };
 
-      const [metricsResponse, graphResponse, graphEnhancedResponse] = await Promise.all([
-        fetch("/api/network/analyze", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sector,
-            yearStart: parseInt(yearStart),
-            yearEnd: parseInt(yearEnd),
-            edgeTypes: selectedEdgeSources,
-            includeSigma,
-          }),
+      const startResponse = await fetch("/api/network/analyze/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sector,
+          yearStart: parseInt(yearStart),
+          yearEnd: parseInt(yearEnd),
+          edgeTypes: selectedEdgeSources,
+          includeSigma,
         }),
+      });
+
+      if (!startResponse.ok) {
+        throw new Error("Failed to start analysis");
+      }
+
+      const { jobId } = await startResponse.json();
+      setCurrentJobId(jobId);
+
+      const pollForResult = async (): Promise<any> => {
+        const maxWait = 15 * 60 * 1000;
+        const startTime = Date.now();
+        
+        while (Date.now() - startTime < maxWait) {
+          const statusResponse = await fetch(`/api/network/analyze/status/${jobId}`);
+          if (!statusResponse.ok) {
+            throw new Error("Failed to check job status");
+          }
+          
+          const status = await statusResponse.json();
+          
+          if (status.status === "completed") {
+            const resultResponse = await fetch(`/api/network/analyze/result/${jobId}`);
+            if (!resultResponse.ok) {
+              throw new Error("Failed to get analysis results");
+            }
+            return resultResponse.json();
+          }
+          
+          if (status.status === "failed") {
+            throw new Error(status.error || "Analysis failed");
+          }
+          
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        }
+        
+        throw new Error("Analysis timed out after 15 minutes");
+      };
+
+      const metricsData = await pollForResult();
+      setMetrics(metricsData);
+
+      const [graphResponse, graphEnhancedResponse] = await Promise.all([
         fetch("/api/network/graph", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -280,13 +338,6 @@ export default function Networks() {
           body: JSON.stringify(graphParams),
         }),
       ]);
-      
-      if (!metricsResponse.ok) {
-        throw new Error("Failed to analyze network");
-      }
-      
-      const metricsData = await metricsResponse.json();
-      setMetrics(metricsData);
       
       let newGraphImage: string | null = null;
       if (graphResponse.ok) {
@@ -318,11 +369,12 @@ export default function Networks() {
     } catch (error) {
       toast({
         title: "Analysis Failed",
-        description: "Could not analyze the network. Please try again.",
+        description: error instanceof Error ? error.message : "Could not analyze the network. Please try again.",
         variant: "destructive",
       });
     } finally {
       setIsAnalyzing(false);
+      setCurrentJobId(null);
     }
   };
 

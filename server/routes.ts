@@ -3,10 +3,41 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertOrganizationSchema, insertRelationshipSchema, type InsertRelationship } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
-import { readFile } from "fs/promises";
+import { readFile, writeFile, unlink } from "fs/promises";
+import { existsSync } from "fs";
 import { join } from "path";
 import { spawn, ChildProcess } from "child_process";
 import { z } from "zod";
+import { randomUUID } from "crypto";
+
+interface AnalysisJob {
+  id: string;
+  status: "running" | "completed" | "failed";
+  startTime: number;
+  endTime: number | null;
+  error: string | null;
+  process: ChildProcess | null;
+}
+
+const analysisJobs: Map<string, AnalysisJob> = new Map();
+
+function cleanupOldJobs() {
+  const maxAge = 30 * 60 * 1000;
+  const now = Date.now();
+  for (const [id, job] of analysisJobs.entries()) {
+    if (job.status !== "running" && job.endTime && (now - job.endTime) > maxAge) {
+      const resultPath = `/tmp/analysis_result_${id}.json`;
+      const progressPath = `/tmp/network_analysis_progress_${id}.json`;
+      if (existsSync(resultPath)) {
+        unlink(resultPath).catch(() => {});
+      }
+      if (existsSync(progressPath)) {
+        unlink(progressPath).catch(() => {});
+      }
+      analysisJobs.delete(id);
+    }
+  }
+}
 
 interface PipelineState {
   status: "idle" | "running" | "completed" | "failed";
@@ -688,11 +719,21 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/network/analyze", async (req, res) => {
+  app.post("/api/network/analyze/start", async (req, res) => {
     try {
+      cleanupOldJobs();
+      
       const { sector, yearStart, yearEnd, edgeTypes, includeSigma } = req.body;
       const edgeTypesArg = !Array.isArray(edgeTypes) ? "all" : edgeTypes.length === 0 ? "none" : edgeTypes.join(",");
       const includeSigmaArg = includeSigma !== false ? "true" : "false";
+      
+      const jobId = randomUUID();
+      const resultPath = `/tmp/analysis_result_${jobId}.json`;
+      
+      const progressPath = `/tmp/network_analysis_progress_${jobId}.json`;
+      try {
+        await writeFile(progressPath, JSON.stringify({ step: "Starting", percentage: 0, detail: "Initializing..." }), "utf-8");
+      } catch {}
       
       const pythonProcess = spawn("python", [
         "script/network_analysis.py",
@@ -702,10 +743,21 @@ export async function registerRoutes(
         String(yearEnd || 2024),
         edgeTypesArg,
         includeSigmaArg,
+        jobId,
       ], {
         cwd: process.cwd(),
         env: process.env,
       });
+
+      const job: AnalysisJob = {
+        id: jobId,
+        status: "running",
+        startTime: Date.now(),
+        endTime: null,
+        error: null,
+        process: pythonProcess,
+      };
+      analysisJobs.set(jobId, job);
 
       let output = "";
       let errorOutput = "";
@@ -718,28 +770,94 @@ export async function registerRoutes(
         errorOutput += data.toString();
       });
 
-      pythonProcess.on("close", (code) => {
+      pythonProcess.on("close", async (code) => {
+        job.endTime = Date.now();
+        job.process = null;
+        
         if (code === 0) {
           try {
-            const result = JSON.parse(output);
-            res.json(result);
+            JSON.parse(output);
+            await writeFile(resultPath, output, "utf-8");
+            job.status = "completed";
           } catch (e) {
-            console.error("Failed to parse network analysis output:", output);
-            res.status(500).json({ message: "Failed to parse analysis results" });
+            job.status = "failed";
+            job.error = "Failed to parse analysis results - invalid JSON output";
           }
         } else {
-          console.error("Network analysis failed:", errorOutput);
-          res.status(500).json({ message: "Network analysis failed" });
+          job.status = "failed";
+          job.error = errorOutput || "Analysis process failed";
         }
       });
 
       pythonProcess.on("error", (err) => {
-        console.error("Network analysis error:", err);
-        res.status(500).json({ message: "Failed to run network analysis" });
+        job.endTime = Date.now();
+        job.status = "failed";
+        job.error = err.message;
+        job.process = null;
       });
+
+      res.json({ jobId });
     } catch (error) {
-      console.error("Error in network analysis:", error);
-      res.status(500).json({ message: "Failed to analyze network" });
+      console.error("Error starting network analysis:", error);
+      res.status(500).json({ message: "Failed to start analysis" });
+    }
+  });
+
+  app.get("/api/network/analyze/status/:jobId", async (req, res) => {
+    const { jobId } = req.params;
+    const job = analysisJobs.get(jobId);
+    
+    if (!job) {
+      return res.status(404).json({ message: "Job not found" });
+    }
+    
+    let progress = { step: "", percentage: 0, detail: "" };
+    if (job.status === "running") {
+      try {
+        const progressPath = `/tmp/network_analysis_progress_${jobId}.json`;
+        const progressData = await readFile(progressPath, "utf-8");
+        const parsed = JSON.parse(progressData);
+        progress = {
+          step: parsed.step || "",
+          percentage: parsed.percentage || 0,
+          detail: parsed.detail || "",
+        };
+      } catch {
+      }
+    }
+    
+    res.json({
+      status: job.status,
+      startTime: job.startTime,
+      endTime: job.endTime,
+      error: job.error,
+      progress,
+    });
+  });
+
+  app.get("/api/network/analyze/result/:jobId", async (req, res) => {
+    const { jobId } = req.params;
+    const job = analysisJobs.get(jobId);
+    
+    if (!job) {
+      return res.status(404).json({ message: "Job not found" });
+    }
+    
+    if (job.status === "running") {
+      return res.status(202).json({ message: "Job still running" });
+    }
+    
+    if (job.status === "failed") {
+      return res.status(500).json({ message: job.error || "Analysis failed" });
+    }
+    
+    try {
+      const resultPath = `/tmp/analysis_result_${jobId}.json`;
+      const data = await readFile(resultPath, "utf-8");
+      const result = JSON.parse(data);
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to read results" });
     }
   });
 

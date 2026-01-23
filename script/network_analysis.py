@@ -12,17 +12,29 @@ import math
 import tempfile
 from io import BytesIO
 
-# Progress tracking file path
-PROGRESS_FILE = "/tmp/network_analysis_progress.json"
-
+# Progress tracking - job-specific file path
 import time
 
-# Global start timestamp for current analysis
+# Global start timestamp and job ID for current analysis
 _analysis_start_time = 0
+_current_job_id = None
+
+
+def get_progress_file():
+    """Get the progress file path for the current job."""
+    if _current_job_id:
+        return f"/tmp/network_analysis_progress_{_current_job_id}.json"
+    return "/tmp/network_analysis_progress.json"
+
+
+def set_job_id(job_id: str):
+    """Set the current job ID for progress tracking."""
+    global _current_job_id
+    _current_job_id = job_id
 
 
 def update_progress(step: str, percentage: int, detail: str = ""):
-    """Write progress update to a JSON file for the frontend to poll."""
+    """Write progress update to a job-specific JSON file for the frontend to poll."""
     global _analysis_start_time
     try:
         progress_data = {
@@ -32,7 +44,7 @@ def update_progress(step: str, percentage: int, detail: str = ""):
             "status": "running",
             "startTime": _analysis_start_time
         }
-        with open(PROGRESS_FILE, 'w') as f:
+        with open(get_progress_file(), 'w') as f:
             json.dump(progress_data, f)
     except Exception as e:
         print(f"Error writing progress: {e}", file=sys.stderr)
@@ -49,7 +61,7 @@ def clear_progress():
             "status": "completed",
             "startTime": _analysis_start_time
         }
-        with open(PROGRESS_FILE, 'w') as f:
+        with open(get_progress_file(), 'w') as f:
             json.dump(progress_data, f)
     except Exception:
         pass
@@ -782,11 +794,11 @@ def compute_network_metrics(G: nx.Graph,
         elif largest_cluster_size >= 10 and G_lcc is not None:
             maybe_progress(
                 "Computing small-world coefficient", 50,
-                "Using nx.sigma(niter=100, nrand=10) - this may take several minutes"
+                "Using nx.sigma(niter=50, nrand=5) - this may take a few minutes"
             )
 
-            # Use NetworkX's sigma function with specified parameters
-            sigma = nx.sigma(G_lcc, niter=100, nrand=10, seed=None)
+            # Use NetworkX's sigma function with reduced parameters for faster computation
+            sigma = nx.sigma(G_lcc, niter=50, nrand=5, seed=None)
 
             maybe_progress("Computing small-world coefficient", 92,
                            "Sigma calculation complete")
@@ -2471,6 +2483,10 @@ def main():
             sys.argv) > 5 else None
         include_sigma = sys.argv[6].lower() == "true" if len(
             sys.argv) > 6 else True
+        job_id = sys.argv[7] if len(sys.argv) > 7 else None
+        
+        if job_id:
+            set_job_id(job_id)
 
         result = analyze_network(sector, year_start, year_end, edge_types,
                                  include_sigma)
