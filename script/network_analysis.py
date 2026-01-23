@@ -782,11 +782,11 @@ def compute_network_metrics(G: nx.Graph,
         elif largest_cluster_size >= 10 and G_lcc is not None:
             maybe_progress(
                 "Computing small-world coefficient", 50,
-                "Using nx.sigma(niter=10, nrand=5) - this may take several minutes"
+                "Using nx.sigma(niter=100, nrand=10) - this may take several minutes"
             )
 
             # Use NetworkX's sigma function with specified parameters
-            sigma = nx.sigma(G_lcc, niter=10, nrand=5, seed=None)
+            sigma = nx.sigma(G_lcc, niter=100, nrand=10, seed=None)
 
             maybe_progress("Computing small-world coefficient", 92,
                            "Sigma calculation complete")
