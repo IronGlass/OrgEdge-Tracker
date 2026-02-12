@@ -1044,8 +1044,8 @@ def compute_sigma_only(sector: str,
     sigma = None
     try:
         update_progress("Computing small-world coefficient", 30,
-                       "Using nx.sigma(niter=10, nrand=3)")
-        sigma = nx.sigma(G_lcc, niter=10, nrand=3, seed=None)
+                       "Using nx.sigma(niter=5, nrand=2)")
+        sigma = nx.sigma(G_lcc, niter=5, nrand=2, seed=None)
         update_progress("Complete", 100, f"Sigma = {sigma:.4f}" if sigma else "Sigma calculation complete")
     except Exception as e:
         update_progress("Complete", 100, f"Sigma calculation failed: {str(e)}")
