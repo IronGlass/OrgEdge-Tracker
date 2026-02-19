@@ -684,7 +684,7 @@ export default function Dashboard() {
         </div>
 
         {/* Stats Grid */}
-        <div className="grid grid-cols-4 gap-4">
+        <div className="grid grid-cols-3 gap-4">
             <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                     <CardTitle className="text-sm font-medium">Total Organizations</CardTitle>
@@ -699,13 +699,15 @@ export default function Dashboard() {
             </Card>
             <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-sm font-medium">Enrichment Status</CardTitle>
-                    <RefreshCw className="h-4 w-4 text-blue-500" />
+                    <CardTitle className="text-sm font-medium">USA Organizations</CardTitle>
+                    <Globe className="h-4 w-4 text-blue-500" />
                 </CardHeader>
                 <CardContent>
-                    <div className="text-2xl font-bold" data-testid="stat-enriched">{stats?.enriched ?? 0}</div>
+                    <div className="text-2xl font-bold" data-testid="stat-usa-percentage">
+                        {stats?.usaPercentage != null ? `${Math.round(stats.usaPercentage * 100)}%` : '0%'}
+                    </div>
                     <p className="text-xs text-muted-foreground">
-                        {stats?.total ? `${Math.round(((stats.enriched ?? 0) / stats.total) * 100)}% completed` : 'Not started'}
+                        Based in the United States
                     </p>
                 </CardContent>
             </Card>
@@ -717,18 +719,6 @@ export default function Dashboard() {
                 <CardContent>
                     <div className="text-2xl font-bold" data-testid="stat-review">{stats?.reviewNeeded ?? 0}</div>
                     <p className="text-xs text-muted-foreground">Low confidence matches</p>
-                </CardContent>
-            </Card>
-            <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-sm font-medium">Avg Confidence</CardTitle>
-                    <div className="h-4 w-4 rounded-full bg-green-500/20 text-green-600 flex items-center justify-center text-[10px] font-bold">A</div>
-                </CardHeader>
-                <CardContent>
-                    <div className="text-2xl font-bold" data-testid="stat-confidence">
-                        {stats?.avgConfidence ? `${Math.round(stats.avgConfidence * 100)}%` : '0%'}
-                    </div>
-                    <p className="text-xs text-muted-foreground">Overall quality score</p>
                 </CardContent>
             </Card>
         </div>

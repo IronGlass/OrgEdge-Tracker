@@ -13,6 +13,7 @@ export async function fetchOrganizationStats(): Promise<{
   enriched: number;
   reviewNeeded: number;
   avgConfidence: number;
+  usaPercentage: number;
 }> {
   const response = await fetch("/api/organizations/stats");
   if (!response.ok) {

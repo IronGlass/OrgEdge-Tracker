@@ -30,6 +30,7 @@ export interface IStorage {
     pending: number;
     verified: number;
     failed: number;
+    usaPercentage: number;
   }>;
   deleteOrganization(id: string): Promise<boolean>;
   
@@ -93,6 +94,7 @@ export class DbStorage implements IStorage {
     pending: number;
     verified: number;
     failed: number;
+    usaPercentage: number;
   }> {
     const allOrgs = await db.select().from(organizations);
     const total = allOrgs.length;
@@ -105,7 +107,14 @@ export class DbStorage implements IStorage {
       ? allOrgs.reduce((sum, org) => sum + org.confidenceScore, 0) / total 
       : 0;
 
-    return { total, enriched, reviewNeeded, avgConfidence, pending, verified, failed };
+    const usaVariants = new Set(["usa", "us", "u.s.", "u.s.a.", "united states", "united states of america", "america", "the united states", "the united states of america"]);
+    const usaCount = allOrgs.filter(org => {
+      const country = (org.country || "").toLowerCase().trim();
+      return country && usaVariants.has(country);
+    }).length;
+    const usaPercentage = total > 0 ? usaCount / total : 0;
+
+    return { total, enriched, reviewNeeded, avgConfidence, pending, verified, failed, usaPercentage };
   }
 
   async deleteOrganization(id: string): Promise<boolean> {
