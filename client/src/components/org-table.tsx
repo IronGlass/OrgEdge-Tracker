@@ -72,9 +72,10 @@ import {
 import type { Organization } from "@shared/schema";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { updateOrganization } from "@/lib/api";
+import { updateOrganization, bulkUpdatePreview, bulkUpdateOrganizations } from "@/lib/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
+import { Replace } from "lucide-react";
 
 const columns: ColumnDef<Organization>[] = [
   {
@@ -356,6 +357,12 @@ export function OrgTable({ data, onDelete }: OrgTableProps) {
   const [statusFilter, setStatusFilter] = React.useState<string | null>(null);
   const [editingOrg, setEditingOrg] = React.useState<Organization | null>(null);
   const [isDeletingSelected, setIsDeletingSelected] = React.useState(false);
+  const [bulkUpdateOpen, setBulkUpdateOpen] = React.useState(false);
+  const [bulkField, setBulkField] = React.useState("country");
+  const [bulkOldValue, setBulkOldValue] = React.useState("");
+  const [bulkNewValue, setBulkNewValue] = React.useState("");
+  const [bulkPreviewCount, setBulkPreviewCount] = React.useState<number | null>(null);
+  const [isPreviewingBulk, setIsPreviewingBulk] = React.useState(false);
   const [editForm, setEditForm] = React.useState<EditFormData>({
     country: "",
     state: "",
@@ -390,6 +397,68 @@ export function OrgTable({ data, onDelete }: OrgTableProps) {
       });
     },
   });
+
+  const bulkUpdateMutation = useMutation({
+    mutationFn: (data: { field: string; oldValue: string; newValue: string }) =>
+      bulkUpdateOrganizations(data.field, data.oldValue, data.newValue),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ["organizations"] });
+      queryClient.invalidateQueries({ queryKey: ["stats"] });
+      setBulkUpdateOpen(false);
+      setBulkOldValue("");
+      setBulkNewValue("");
+      setBulkPreviewCount(null);
+      toast({
+        title: "Bulk Update Complete",
+        description: result.message,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Bulk Update Failed",
+        description: "Failed to apply bulk update. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleBulkPreview = async () => {
+    if (!bulkOldValue.trim()) return;
+    setIsPreviewingBulk(true);
+    try {
+      const result = await bulkUpdatePreview(bulkField, bulkOldValue.trim());
+      setBulkPreviewCount(result.count);
+    } catch {
+      toast({
+        title: "Preview Failed",
+        description: "Could not check matching records.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsPreviewingBulk(false);
+    }
+  };
+
+  const handleBulkUpdate = () => {
+    if (!bulkOldValue.trim() || !bulkNewValue.trim()) return;
+    bulkUpdateMutation.mutate({
+      field: bulkField,
+      oldValue: bulkOldValue.trim(),
+      newValue: bulkNewValue.trim(),
+    });
+  };
+
+  const bulkFieldLabels: Record<string, string> = {
+    country: "Country",
+    state: "State",
+    hqLocation: "HQ Location",
+    type: "Type",
+    subtype: "Subtype",
+    parentCompany: "Parent Company",
+    source: "Data Source",
+    status: "Status",
+    name: "Name",
+  };
 
   const handleEdit = (org: Organization) => {
     setEditingOrg(org);
@@ -574,6 +643,21 @@ export function OrgTable({ data, onDelete }: OrgTableProps) {
                 Delete Selected ({table.getFilteredSelectedRowModel().rows.length})
               </Button>
             )}
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              onClick={() => {
+                setBulkUpdateOpen(true);
+                setBulkPreviewCount(null);
+                setBulkOldValue("");
+                setBulkNewValue("");
+              }}
+              data-testid="button-bulk-update"
+            >
+              <Replace className="w-4 h-4" />
+              Find & Replace
+            </Button>
             <DropdownMenu>
             <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm" className="ml-auto">
@@ -821,6 +905,115 @@ export function OrgTable({ data, onDelete }: OrgTableProps) {
                 <>
                   <Save className="w-4 h-4 mr-2" />
                   Save Changes
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={bulkUpdateOpen} onOpenChange={(open) => {
+        setBulkUpdateOpen(open);
+        if (!open) {
+          setBulkPreviewCount(null);
+          setBulkOldValue("");
+          setBulkNewValue("");
+        }
+      }}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>Find & Replace</DialogTitle>
+            <DialogDescription>
+              Update a field value across all matching organizations at once.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="bulk-field">Field to Update</Label>
+              <Select
+                value={bulkField}
+                onValueChange={(value) => {
+                  setBulkField(value);
+                  setBulkPreviewCount(null);
+                }}
+              >
+                <SelectTrigger data-testid="select-bulk-field">
+                  <SelectValue placeholder="Select field" />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(bulkFieldLabels).map(([key, label]) => (
+                    <SelectItem key={key} value={key}>{label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="bulk-old-value">Find</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="bulk-old-value"
+                  value={bulkOldValue}
+                  onChange={(e) => {
+                    setBulkOldValue(e.target.value);
+                    setBulkPreviewCount(null);
+                  }}
+                  placeholder={`Current ${bulkFieldLabels[bulkField] || "field"} value`}
+                  data-testid="input-bulk-old-value"
+                />
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleBulkPreview}
+                  disabled={!bulkOldValue.trim() || isPreviewingBulk}
+                  data-testid="button-bulk-preview"
+                >
+                  {isPreviewingBulk ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+                </Button>
+              </div>
+              {bulkPreviewCount !== null && (
+                <p className="text-sm text-muted-foreground" data-testid="text-bulk-preview-count">
+                  {bulkPreviewCount === 0 
+                    ? "No organizations found with this value." 
+                    : `${bulkPreviewCount} organization${bulkPreviewCount > 1 ? "s" : ""} will be updated.`}
+                </p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="bulk-new-value">Replace with</Label>
+              <Input
+                id="bulk-new-value"
+                value={bulkNewValue}
+                onChange={(e) => setBulkNewValue(e.target.value)}
+                placeholder={`New ${bulkFieldLabels[bulkField] || "field"} value`}
+                data-testid="input-bulk-new-value"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBulkUpdateOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleBulkUpdate}
+              disabled={
+                !bulkOldValue.trim() ||
+                !bulkNewValue.trim() ||
+                bulkOldValue.trim() === bulkNewValue.trim() ||
+                bulkPreviewCount === null ||
+                bulkPreviewCount === 0 ||
+                bulkUpdateMutation.isPending
+              }
+              data-testid="button-bulk-update-confirm"
+            >
+              {bulkUpdateMutation.isPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Updating...
+                </>
+              ) : (
+                <>
+                  <Replace className="w-4 h-4 mr-2" />
+                  Replace All
                 </>
               )}
             </Button>

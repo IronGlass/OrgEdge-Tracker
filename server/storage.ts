@@ -33,6 +33,8 @@ export interface IStorage {
     usaPercentage: number;
   }>;
   deleteOrganization(id: string): Promise<boolean>;
+  bulkUpdateOrganizations(field: string, oldValue: string, newValue: string): Promise<number>;
+  countOrganizationsByFieldValue(field: string, value: string): Promise<number>;
   
   getAllRelationships(): Promise<Relationship[]>;
   getRelationshipsByGroup(group: string): Promise<Relationship[]>;
@@ -120,6 +122,28 @@ export class DbStorage implements IStorage {
   async deleteOrganization(id: string): Promise<boolean> {
     const result = await db.delete(organizations).where(eq(organizations.id, id)).returning();
     return result.length > 0;
+  }
+
+  async countOrganizationsByFieldValue(field: string, value: string): Promise<number> {
+    const allowedFields = ['country', 'state', 'hqLocation', 'type', 'subtype', 'parentCompany', 'source', 'status', 'name'];
+    if (!allowedFields.includes(field)) return 0;
+    const col = organizations[field as keyof typeof organizations] as any;
+    if (!col) return 0;
+    const result = await db.select().from(organizations).where(eq(col, value));
+    return result.length;
+  }
+
+  async bulkUpdateOrganizations(field: string, oldValue: string, newValue: string): Promise<number> {
+    const allowedFields = ['country', 'state', 'hqLocation', 'type', 'subtype', 'parentCompany', 'source', 'status', 'name'];
+    if (!allowedFields.includes(field)) return 0;
+    const col = organizations[field as keyof typeof organizations] as any;
+    if (!col) return 0;
+    const result = await db
+      .update(organizations)
+      .set({ [field]: newValue, lastUpdated: new Date().toISOString() })
+      .where(eq(col, oldValue))
+      .returning();
+    return result.length;
   }
 
   async getOrganizationByName(name: string): Promise<Organization | undefined> {

@@ -400,6 +400,65 @@ export async function registerRoutes(
     }
   });
 
+  const bulkUpdateAllowedFields = ['country', 'state', 'hqLocation', 'type', 'subtype', 'parentCompany', 'source', 'status', 'name'] as const;
+  const bulkUpdateEnumValues: Record<string, string[]> = {
+    status: ['verified', 'review_needed', 'enriching', 'failed', 'pending', 'removal'],
+    type: ['Industry', 'University/College', 'Nonprofit', 'Government'],
+    source: ['Wikidata', 'Official Site', 'LinkedIn', 'Manual'],
+  };
+
+  const bulkUpdatePreviewSchema = z.object({
+    field: z.enum(bulkUpdateAllowedFields),
+    oldValue: z.string().min(1, "Old value is required"),
+  });
+
+  const bulkUpdateSchema = z.object({
+    field: z.enum(bulkUpdateAllowedFields),
+    oldValue: z.string().min(1, "Old value is required"),
+    newValue: z.string().min(1, "New value is required"),
+  });
+
+  app.post("/api/organizations/bulk-update/preview", async (req, res) => {
+    try {
+      const parsed = bulkUpdatePreviewSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: fromZodError(parsed.error).toString() });
+      }
+      const count = await storage.countOrganizationsByFieldValue(parsed.data.field, parsed.data.oldValue);
+      res.json({ count });
+    } catch (error) {
+      console.error("Error previewing bulk update:", error);
+      res.status(500).json({ message: "Failed to preview bulk update" });
+    }
+  });
+
+  app.post("/api/organizations/bulk-update", async (req, res) => {
+    try {
+      const parsed = bulkUpdateSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: fromZodError(parsed.error).toString() });
+      }
+      const { field, oldValue, newValue } = parsed.data;
+      if (oldValue === newValue) {
+        return res.status(400).json({ message: "Old value and new value must be different" });
+      }
+      const enumConstraint = bulkUpdateEnumValues[field];
+      if (enumConstraint && !enumConstraint.includes(newValue)) {
+        return res.status(400).json({ 
+          message: `Invalid value for "${field}". Allowed values: ${enumConstraint.join(", ")}` 
+        });
+      }
+      const count = await storage.bulkUpdateOrganizations(field, oldValue, newValue);
+      res.json({ 
+        message: `Updated ${count} organization(s): "${field}" changed from "${oldValue}" to "${newValue}"`,
+        count 
+      });
+    } catch (error) {
+      console.error("Error bulk updating organizations:", error);
+      res.status(500).json({ message: "Failed to bulk update organizations" });
+    }
+  });
+
   app.get("/api/relationships", async (_req, res) => {
     try {
       const relationships = await storage.getAllRelationships();

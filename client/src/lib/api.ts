@@ -107,6 +107,30 @@ export async function stopPipeline(): Promise<{ message: string }> {
   return response.json();
 }
 
+export async function bulkUpdatePreview(field: string, oldValue: string): Promise<{ count: number }> {
+  const response = await fetch("/api/organizations/bulk-update/preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ field, oldValue }),
+  });
+  if (!response.ok) {
+    throw new Error("Failed to preview bulk update");
+  }
+  return response.json();
+}
+
+export async function bulkUpdateOrganizations(field: string, oldValue: string, newValue: string): Promise<{ message: string; count: number }> {
+  const response = await fetch("/api/organizations/bulk-update", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ field, oldValue, newValue }),
+  });
+  if (!response.ok) {
+    throw new Error("Failed to bulk update organizations");
+  }
+  return response.json();
+}
+
 export async function deleteOrganization(id: string): Promise<{ message: string }> {
   const response = await fetch(`/api/organizations/${id}`, {
     method: "DELETE",
