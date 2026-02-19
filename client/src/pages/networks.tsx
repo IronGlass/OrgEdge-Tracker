@@ -960,42 +960,6 @@ export default function Networks() {
                 </p>
               </CardContent>
             </Card>
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Small-World (σ)</CardTitle>
-                <Network className="h-4 w-4 text-indigo-500" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold" data-testid="metric-sigma">
-                  {metrics?.networkLevel?.sigma != null ? metrics.networkLevel.sigma.toFixed(4) : "—"}
-                </div>
-                <p className="text-xs text-muted-foreground mb-2">
-                  σ {">"} 1 indicates small-world
-                </p>
-                {metrics && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full gap-1"
-                    onClick={isCalculatingSigma ? handleCancelSigma : handleCalculateSigma}
-                    disabled={isAnalyzing}
-                    data-testid="button-calculate-sigma"
-                  >
-                    {isCalculatingSigma ? (
-                      <>
-                        <StopCircle className="w-3 h-3" />
-                        Stop
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-3 h-3" />
-                        {metrics.networkLevel?.sigma != null ? "Recalculate" : "Calculate"}
-                      </>
-                    )}
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
           </div>
 
           <Tabs defaultValue="graph" className="w-full">
@@ -1257,10 +1221,6 @@ export default function Networks() {
                             <div className="flex justify-between">
                               <dt className="text-muted-foreground">Avg Clustering Coefficient</dt>
                               <dd className="font-medium">{metrics.networkLevel.avgClustering != null ? metrics.networkLevel.avgClustering.toFixed(4) : "—"}</dd>
-                            </div>
-                            <div className="flex justify-between">
-                              <dt className="text-muted-foreground">Small-World Coefficient (σ)</dt>
-                              <dd className="font-medium">{metrics.networkLevel.sigma != null ? metrics.networkLevel.sigma.toFixed(4) : "—"}</dd>
                             </div>
                           </dl>
                         </div>
