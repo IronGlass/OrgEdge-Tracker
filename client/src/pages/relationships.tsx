@@ -48,6 +48,7 @@ import {
   ChevronRight,
   RefreshCw,
   Replace,
+  Database,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -207,9 +208,14 @@ export default function Relationships() {
       allOrgs.add(r.sourceOrg);
       allOrgs.add(r.targetOrg);
     });
+    const allSources = new Set<string>();
+    groupRelationships.forEach((r) => {
+      if (r.source) allSources.add(r.source);
+    });
     return {
       total: groupRelationships.length,
       uniqueNodes: allOrgs.size,
+      uniqueSources: allSources.size,
       conferences: groupRelationships.filter((r) => r.type === "Conference").length,
       articles: groupRelationships.filter((r) => r.type === "Article").length,
       grants: groupRelationships.filter((r) => r.type === "Grant").length,
@@ -717,7 +723,7 @@ export default function Relationships() {
         </Dialog>
 
         <TabsContent value="e-textiles" className="space-y-6">
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-3 gap-4">
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">Total Relationships</CardTitle>
@@ -735,27 +741,17 @@ export default function Relationships() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold" data-testid="stat-unique-nodes-e-textiles">{stats.uniqueNodes}</div>
-                <p className="text-xs text-muted-foreground">Network nodes</p>
+                <p className="text-xs text-muted-foreground">E-Textiles network nodes</p>
               </CardContent>
             </Card>
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Conferences</CardTitle>
-                <FlaskConical className="h-4 w-4 text-green-500" />
+                <CardTitle className="text-sm font-medium">Unique Data Sources</CardTitle>
+                <Database className="h-4 w-4 text-green-500" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold" data-testid="stat-conferences-e-textiles">{stats.conferences}</div>
-                <p className="text-xs text-muted-foreground">Conference co-attendance</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Articles</CardTitle>
-                <Handshake className="h-4 w-4 text-purple-500" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold" data-testid="stat-articles-e-textiles">{stats.articles}</div>
-                <p className="text-xs text-muted-foreground">Co-authored publications</p>
+                <div className="text-2xl font-bold" data-testid="stat-sources-e-textiles">{stats.uniqueSources}</div>
+                <p className="text-xs text-muted-foreground">E-Textiles data sources</p>
               </CardContent>
             </Card>
           </div>
@@ -943,7 +939,7 @@ export default function Relationships() {
         </TabsContent>
 
         <TabsContent value="sustainable" className="space-y-6">
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-3 gap-4">
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">Total Relationships</CardTitle>
@@ -951,7 +947,7 @@ export default function Relationships() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold" data-testid="stat-total-sustainable">{stats.total}</div>
-                <p className="text-xs text-muted-foreground">Sustainable Textiles edges</p>
+                <p className="text-xs text-muted-foreground">Sustainable Textiles network edges</p>
               </CardContent>
             </Card>
             <Card>
@@ -961,27 +957,17 @@ export default function Relationships() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold" data-testid="stat-unique-nodes-sustainable">{stats.uniqueNodes}</div>
-                <p className="text-xs text-muted-foreground">Network nodes</p>
+                <p className="text-xs text-muted-foreground">Sustainable Textiles network nodes</p>
               </CardContent>
             </Card>
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Conferences</CardTitle>
-                <FlaskConical className="h-4 w-4 text-green-500" />
+                <CardTitle className="text-sm font-medium">Unique Data Sources</CardTitle>
+                <Database className="h-4 w-4 text-green-500" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold" data-testid="stat-conferences-sustainable">{stats.conferences}</div>
-                <p className="text-xs text-muted-foreground">Conference co-attendance</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Articles</CardTitle>
-                <Handshake className="h-4 w-4 text-purple-500" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold" data-testid="stat-articles-sustainable">{stats.articles}</div>
-                <p className="text-xs text-muted-foreground">Co-authored publications</p>
+                <div className="text-2xl font-bold" data-testid="stat-sources-sustainable">{stats.uniqueSources}</div>
+                <p className="text-xs text-muted-foreground">Sustainable Textiles data sources</p>
               </CardContent>
             </Card>
           </div>
